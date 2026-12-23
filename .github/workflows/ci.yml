@@ -1,5 +1,10 @@
 name: Firmware & USB kit
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -24,6 +29,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Match the version to the exact source commit and tag
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git show HEAD:VERSION | cmp - VERSION
+          mapfile -t versions < VERSION
+          [[ "${#versions[@]}" == 1 && "${versions[0]}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            test "$GITHUB_REF_NAME" = "v${versions[0]}"
+          fi
       - name: Build with the same isolated stages as the local command
         run: docker buildx build --target assets --output type=local,dest=dist .
       - name: Verify kit files and empty network template
@@ -32,11 +47,70 @@ jobs:
           unzip -q dist/cleartone-esp32s3.zip -d build/kit
           cd build/kit
           sha256sum -c SHA256SUMS
-          test -s flash.html && test -s merged.bin
-          test "$(grep -Ec '^(ssid|password|server_url|device_key)=$' device.ini)" = 4
+          test -s flash.html
+          test -s merged.bin
+          cmp VERSION ../../VERSION
+          printf '%s\n' '[cleartone]' 'ssid=' 'password=' 'server_url=' 'device_key=' 'allow_http=0' | cmp - device.ini
+      - name: Verify the outer checksum produced by the local build command
+        working-directory: dist
+        run: sha256sum cleartone-esp32s3.zip | cmp - SHA256SUMS
       - uses: actions/upload-artifact@v7
         with:
           path: dist/cleartone-esp32s3.zip
           archive: false
           if-no-files-found: error
           retention-days: 14
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/SHA256SUMS
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    needs: esp32s3
+    if: github.event_name == 'push' && !github.event.deleted && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: cleartone-esp32s3.zip
+          path: dist
+          skip-decompress: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: SHA256SUMS
+          path: dist
+          skip-decompress: true
+      - name: Verify the original ZIP and checksum before publishing
+        working-directory: dist
+        run: sha256sum cleartone-esp32s3.zip | cmp - SHA256SUMS
+      - name: Publish the verified USB kit for the original tag
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$GITHUB_REF_NAME" --jq .sha)" = "$GITHUB_SHA"
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "ClearTone Firmware $GITHUB_REF_NAME" --notes-file - \
+            cleartone-esp32s3.zip SHA256SUMS <<'NOTES'
+          ## 简体中文
+
+          仅适用于 Waveshare ESP32-S3-AUDIO-Board v1.1 N16R8。请先备份原有数据。完整刷写可能覆盖分区表和 NVS。启用 Flash 加密或安全启动的设备请勿使用。
+
+          1. 在 Assets 下载 `cleartone-esp32s3.zip` 和 `SHA256SUMS`。用外层清单核对 ZIP 的 SHA-256，再解压到私人目录。
+          2. 阅读 `README.md`，仅在本机填写 `device.ini` 中的 Wi-Fi、服务地址和 `CT_DEVICE_KEY`。请勿填入管理员密钥，勿上传配置文件。
+          3. 使用桌面 Chrome 或 Edge 打开 `flash.html`，按说明选择同包的 `merged.bin` 和本机配置。
+
+          ## English
+
+          For Waveshare ESP32-S3-AUDIO-Board v1.1 N16R8 only. Back up your data first. A full installation can overwrite the partition table and NVS. Do not use this kit with flash encryption or secure boot.
+
+          1. Download `cleartone-esp32s3.zip` and `SHA256SUMS` under Assets. Verify the ZIP against the external checksum before extracting it to a private folder.
+          2. Read `README.en.md`. Enter Wi-Fi settings, the server URL and the value of `CT_DEVICE_KEY` in `device.ini` locally. Never enter the admin key or upload this file.
+          3. Open `flash.html` in desktop Chrome or Edge and follow the instructions with the bundled `merged.bin` and your local configuration.
+          NOTES
