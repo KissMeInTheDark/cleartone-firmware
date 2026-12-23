@@ -9,6 +9,7 @@
 #include "esp_crt_bundle.h"
 #include "esp_event.h"
 #include "esp_http_client.h"
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_netif.h"
 #include "esp_netif_sntp.h"
@@ -192,6 +193,11 @@ void controls(void *) {
                      "buffer_ms=%d position_ms=%d retries=%d gaps=%d output=%d heap_min=%u",
                      m.mic1, m.mic2, m.ref, m.clean, m.clips, m.wakes, p.state, p.error,
                      p.bufferedMs, p.playedMs, p.retries, p.underruns, output, unsigned(esp_get_minimum_free_heap_size()));
+            ESP_LOGI(tag, "rx_blocks=%u discarded=%u dma_lost=%u max_us(read/filter/feed)=%u/%u/%u "
+                     "internal_min=%u internal_largest=%u",
+                     m.blocks, m.discarded, m.drops, m.readUs, m.filterUs, m.feedUs,
+                     unsigned(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
+                     unsigned(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)));
             next = now + 5000000;
         }
         vTaskDelay(pdMS_TO_TICKS(20));

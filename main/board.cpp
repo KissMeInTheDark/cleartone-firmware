@@ -31,7 +31,8 @@ bool IRAM_ATTR onOverflow(i2s_chan_handle_t, i2s_event_data_t *, void *) {
 void initDuplex() {
     i2s_chan_config_t bus = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_0, I2S_ROLE_MASTER);
     bus.dma_frame_num = 120;
-    bus.dma_desc_num = 8;
+    // 一次双麦处理覆盖 64 ms。每个描述符 5 ms，预留一个完整处理周期及调度余量。
+    bus.dma_desc_num = 16;
     bus.auto_clear_after_cb = true;
     ESP_ERROR_CHECK(i2s_new_channel(&bus, &tx, &rx));
 
@@ -164,13 +165,14 @@ void beginCapture() {
     ESP_ERROR_CHECK(i2s_channel_enable(rx));
 }
 
-bool readCapture(int16_t *slots, size_t frames) {
+bool readCapture(int16_t *slots, size_t frames, unsigned &drops) {
     size_t bytes = 0;
     const size_t size = frames * 4 * sizeof(int16_t);
     esp_err_t err = i2s_channel_read(rx, slots, size, &bytes, 200);
-    const unsigned drops = lost.exchange(0, std::memory_order_relaxed);
-    if (err == ESP_OK && bytes == size && !drops) return true;
-    ESP_LOGE(tag, "RX %s %zu/%zu bytes, DMA overflow=%u", esp_err_to_name(err), bytes, size, drops);
+    drops = lost.exchange(0, std::memory_order_relaxed);
+    // 中断丢帧由控制任务汇总，避免在采集热路径反复写串口。
+    if (err == ESP_OK && bytes == size) return !drops;
+    ESP_LOGE(tag, "RX %s %zu/%zu bytes", esp_err_to_name(err), bytes, size);
     return false;
 }
 } // namespace ct

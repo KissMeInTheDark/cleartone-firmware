@@ -8,6 +8,7 @@
 #include "esp_afe_sr_models.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "sdkconfig.h"
 
 namespace ct {
@@ -86,11 +87,18 @@ void captureTask(void *) {
     Resample24To16 filters[channels]{};
     beginCapture();
     while (true) {
-        if (!readCapture(raw, frames)) {
+        const auto start = esp_timer_get_time();
+        unsigned drops = 0;
+        if (!readCapture(raw, frames, drops)) {
+            portENTER_CRITICAL(&guard);
+            ++meter.discarded;
+            meter.drops += drops;
+            portEXIT_CRITICAL(&guard);
             // 丢帧后不拼接断点两侧的滤波历史。
             for (auto &filter : filters) filter = {};
             continue;
         }
+        const auto read = esp_timer_get_time();
         measure(raw, frames);
         for (int i = 0; i < samples; i += 2) {
             for (int c = 0; c < channels; ++c) {
@@ -99,7 +107,15 @@ void captureTask(void *) {
                                    input[i * channels + c], input[(i + 1) * channels + c]);
             }
         }
+        const auto filtered = esp_timer_get_time();
         int fed = afe->feed(engine, input);
+        const auto end = esp_timer_get_time();
+        portENTER_CRITICAL(&guard);
+        ++meter.blocks;
+        meter.readUs = std::max(meter.readUs, unsigned(read - start));
+        meter.filterUs = std::max(meter.filterUs, unsigned(filtered - read));
+        meter.feedUs = std::max(meter.feedUs, unsigned(end - filtered));
+        portEXIT_CRITICAL(&guard);
         if (fed <= 0) ESP_LOGE(tag, "AFE feed failed: %d", fed);
     }
 }
@@ -149,7 +165,7 @@ void startAcoustic(void (*onWake)()) {
     constexpr float half = CONFIG_CT_MIC_DISTANCE_MM / 2000.0f;
     const plane_coord_t mics[] = {{-half, 0, 0}, {half, 0, 0}};
     const afe_input_layout_t layout{dual ? "MMR" : "MR", mics};
-    auto *config = afe_config_init_with_layout(&layout, models, AFE_TYPE_FD, AFE_MODE_HIGH_PERF);
+    auto *config = afe_config_init_with_layout(&layout, models, AFE_TYPE_FD, AFE_MODE_LOW_COST);
     ESP_ERROR_CHECK(config ? ESP_OK : ESP_ERR_INVALID_ARG);
     config->memory_alloc_mode = AFE_MEMORY_ALLOC_MORE_PSRAM;
     config->aec_init = true;
@@ -164,6 +180,8 @@ void startAcoustic(void (*onWake)()) {
     config = afe_config_check(config);
     ESP_ERROR_CHECK(config && config->aec_init && config->wakenet_init &&
                     (!dual || config->se_init) ? ESP_OK : ESP_ERR_INVALID_STATE);
+    ESP_LOGI(tag, "mode=%d aec=%d taps=%d ring=%d", int(config->afe_mode), int(config->aec_mode),
+             config->aec_filter_length, config->afe_ringbuf_size);
     afe = esp_afe_handle_from_config(config);
     engine = afe ? afe->create_from_config(config) : nullptr;
     afe_config_free(config);

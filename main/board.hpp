@@ -20,5 +20,5 @@ unsigned buttons();
 void beginCapture();
 
 /** 读取 frames 个完整四槽帧，发生丢帧时返回 false。 */
-bool readCapture(int16_t *slots, size_t frames);
+bool readCapture(int16_t *slots, size_t frames, unsigned &drops);
 } // namespace ct

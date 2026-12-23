@@ -4,6 +4,7 @@ namespace ct {
 /** 最近一帧的 PCM 绝对峰值与开机以来累计的输入削顶样本数、唤醒次数。 */
 struct Levels {
     int mic1, mic2, ref, clean, clips, wakes;
+    unsigned blocks, discarded, drops, readUs, filterUs, feedUs;
 };
 
 /** 原子读取采集与 AFE 最近一次上报的数值。 */
