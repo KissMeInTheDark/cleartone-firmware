@@ -1,0 +1,42 @@
+menu "ClearTone"
+
+config CT_WIFI_SSID
+    string "Wi-Fi SSID (empty for offline measurement)"
+    default ""
+
+config CT_WIFI_PASSWORD
+    string "Wi-Fi password (local build only)"
+    default ""
+
+config CT_SERVER_URL
+    string "Base URL, no trailing slash"
+    default ""
+
+config CT_DEVICE_KEY
+    string "Device key, never the admin key"
+    default ""
+
+config CT_ALLOW_HTTP
+    bool "Allow cleartext on a private, isolated test LAN"
+    default n
+
+config CT_MIC_GAIN
+    int "ES7210 microphone gain in dB"
+    range 0 37
+    default 30
+
+config CT_REF_GAIN
+    int "ES7210 speaker reference gain in dB"
+    range 0 37
+    default 27
+
+config CT_MIC_DISTANCE_MM
+    int "Measured microphone distance in mm"
+    range 10 250
+    default 40
+
+config CT_SINGLE_MIC
+    bool "Use only MIC1 and speaker reference for comparison"
+    default n
+
+endmenu
