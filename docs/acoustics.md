@@ -6,7 +6,7 @@
 
 ## 时钟与通道
 
-I²C 使用 GPIO10（SCL）和 GPIO11（SDA）。TCA9555 的 EXIO8 在 DAC 静音后启用功放。EXIO9、10、11 分别为 K1 音量加、K2 暂停、K3 音量减，低电平有效。
+I²C 使用 GPIO10（SCL）和 GPIO11（SDA）。初始化时先把 TCA9555 的 EXIO8 输出锁存清零，再设为输出并启动编解码器。控制任务仅在选中可播放曲目且音量大于 0 时启用功放。启动串口应出现 `startup pa=0 dac_mute=1`。EXIO9、10、11 分别为 K1 音量加、K2 暂停、K3 音量减，低电平有效。
 
 I²S0 共用 GPIO12 MCLK、GPIO13 BCLK 和 GPIO14 WS，目标频率依次为 6.144 MHz、1.536 MHz 和 24 kHz。ES8311 从 GPIO16 接收标准 Philips I²S，左右 32 位槽各取 16 位，硬件复制同一个单声道样本。ES7210 从 GPIO15 返回四个 16 位 TDM 槽。两个方向每帧均为 64 位。播放停止时仍保持时钟。
 
@@ -28,9 +28,17 @@ c++ -std=c++17 -O2 -Wall -Wextra -Werror tests/resample_test.cpp -o resample_tes
 
 ## 本地处理
 
-[ESP-SR AFE](https://docs.espressif.com/projects/esp-sr/en/latest/audio_front_end/README.html) 使用 `AFE_TYPE_FD` 高性能模式、硬件回采 AEC 和 Jarvis WakeNet。双麦按 `MMR` 交织，开启阵列处理，仅 `WAKENET_CHANNEL_VERIFIED`（−1）触发回调。单麦对照按 `MR` 输入，仅 `WAKENET_DETECTED`（1）触发。VAD 和双麦候选不触发暂停。
+[ESP-SR AFE](https://docs.espressif.com/projects/esp-sr/en/latest/audio_front_end/README.html) 使用 `AFE_TYPE_FD` 和 `AFE_MODE_LOW_COST` 低开销全双工模式、硬件回采 AEC 和 Jarvis WakeNet。双麦按 `MMR` 交织，开启阵列处理，仅 `WAKENET_CHANNEL_VERIFIED`（−1）触发回调。单麦对照按 `MR` 输入，仅 `WAKENET_DETECTED`（1）触发。VAD 和双麦候选不触发暂停。
 
 AFE 单声道 PCM16 在 PSRAM 中滚动保留 600 ms。唤醒确认时取截至当前帧的 9600 个样本，再收集 64000 个样本。启动不足 600 ms 时前端补零。下次确认会重启采集并覆盖上一段。看到 `Local snapshot ready` 后，可在本地调试器中查看 `snapshot->pcm` 的 73600 个样本。片段只保留在易失内存，不写文件、不上传、不输出到日志。
+
+## 静音检查与资源诊断
+
+没有有效网络设置时，每次启动执行一次 60 秒离线检查。3000 个静音 Opus 包复用播放队列，实际执行解码并向 I²S 写零，功放保持关闭。约一分钟后应出现 `state=ended`、`position_ms=60000`、`gaps=0`、`output=0`，采集继续。此时没有测试 Wi-Fi、远端预取、实际出声、回声抑制效果或唤醒率。
+
+- 正常情况下 `rx_blocks` 随时间增加。`discarded` 统计被丢弃的整批输入，`dma_lost` 统计底层接收队列丢失的缓冲块。二者都是启动以来的累计值，检查计数增量。
+- `max_us(read/filter/feed)` 为启动以来读入、测量与重采样、送入声学前端三段各自最大耗时，单位微秒。读入包含等待采样，三个最大值不一定发生在同一批。默认双麦每批 1024 个 16 kHz 样本，覆盖 64 ms。DMA 每个描述符 5 ms，16 个描述符名义覆盖 80 ms。
+- `heap_min` 包含外部内存。`internal_min` 是片内可按字节访问的内存低水位，`internal_largest` 是当前最大连续片内空闲块。实际联网时需观察 Wi-Fi 与 TLS 启用后的余量。
 
 ## 现场检查
 

@@ -6,7 +6,7 @@ Target hardware is the displayless Waveshare ESP32-S3-AUDIO-Board v1.1 N16R8. Se
 
 ## Clocks and channels
 
-I²C uses GPIO10 for SCL and GPIO11 for SDA. TCA9555 EXIO8 enables the amplifier after the DAC is muted. Active-low EXIO9, 10 and 11 map to K1 volume up, K2 pause and K3 volume down.
+I²C uses GPIO10 for SCL and GPIO11 for SDA. The output latch of TCA9555 EXIO8 is set low before switching to output mode and starting the codecs. The amplifier requires a playable selection and nonzero volume. Check for `startup pa=0 dac_mute=1`. Active-low EXIO9, 10 and 11 map to K1 volume up, K2 pause and K3 volume down.
 
 I²S0 shares MCLK on GPIO12, BCLK on GPIO13 and WS on GPIO14. Their targets are 6.144 MHz, 1.536 MHz and 24 kHz respectively. ES8311 receives standard Philips I²S on GPIO16. Hardware duplicates each mono sample across two 32-bit slots with 16 valid bits each. ES7210 returns four 16-bit TDM slots on GPIO15. Both directions use 64 clocks per frame. Clocks continue during silence.
 
@@ -28,11 +28,19 @@ The test checks both full-scale DC endpoints and samples 100–6000 Hz and 8000�
 
 ## Local processing
 
-[ESP-SR AFE](https://docs.espressif.com/projects/esp-sr/en/latest/audio_front_end/README.html) runs high-performance `AFE_TYPE_FD` with hardware-reference AEC and Jarvis WakeNet. Dual-mic mode interleaves `MMR`, enables array processing and triggers only on `WAKENET_CHANNEL_VERIFIED` (−1). Single-mic comparison uses `MR` and triggers only on `WAKENET_DETECTED` (1). VAD and preliminary dual-mic detections cannot pause playback.
+[ESP-SR AFE](https://docs.espressif.com/projects/esp-sr/en/latest/audio_front_end/README.html) runs `AFE_TYPE_FD` with `AFE_MODE_LOW_COST` with hardware-reference AEC and Jarvis WakeNet. Dual-mic mode interleaves `MMR`, enables array processing and triggers only on `WAKENET_CHANNEL_VERIFIED` (−1). Single-mic comparison uses `MR` and triggers only on `WAKENET_DETECTED` (1). VAD and preliminary dual-mic detections cannot pause playback.
 
 A rolling buffer in PSRAM keeps 600 ms of mono PCM16 from AFE. Confirmation captures the last 9600 samples through the current frame and then collects another 64000 samples. Missing startup history is zero-padded. Each new confirmation restarts collection and replaces the previous clip. After `Local snapshot ready`, inspect the 73600 samples in `snapshot->pcm` with a local debugger. Audio stays in volatile memory. The firmware never saves, uploads or logs the clip.
 
-## Bench checks
+## Silent check and resource diagnostics
+
+Without valid network settings, each boot runs a 60-second offline check. The real queue and decoder process 3,000 silent Opus packets, with I²S forced to zero and the amplifier off. Expect `state=ended`, `position_ms=60000`, `gaps=0` and `output=0` after about one minute. Capture continues. This cannot verify Wi-Fi, streaming, audible output, echo rejection or wake accuracy.
+
+- `rx_blocks` counts processed capture batches. `discarded` counts discarded batches and `dma_lost` counts dropped RX buffers. Check the change since your last sample.
+- `max_us(read/filter/feed)` reports separate peak times since boot in microseconds for input, level measurement and filtering, and AFE feed. Input includes waiting for samples. The three peaks need not coincide. The standard 1,024-sample dual-mic batch spans 64 ms at 16 kHz. Sixteen DMA descriptors at 5 ms give 80 ms of nominal coverage.
+- `heap_min` includes external memory. `internal_min` is the internal byte-addressable heap low-water mark and `internal_largest` the current largest contiguous free block there. Check them again with Wi-Fi and TLS active.
+
+## Hardware checks
 
 1. Set options under `menuconfig → ClearTone`, rebuild, update the target and reboot. `CT_MIC_GAIN` defaults to 30 dB and `CT_REF_GAIN` to 27 dB. Both accept 0–37 and map to discrete driver settings. Start with 3 dB steps in the 0–30 dB range. Measure center-to-center spacing and set `CT_MIC_DISTANCE_MM` (10–250 mm). The 40 mm default is an estimate.
 2. Verify the input format, model and active AFE pipeline at startup. If Jarvis is missing, the firmware logs an error and skips capture. Speak close to each microphone in turn and check the corresponding peak. Play known material at low volume and check whether the reference follows playback and muting.

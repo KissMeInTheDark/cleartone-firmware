@@ -2,7 +2,19 @@
 
 [简体中文](progress.md) · [Overview](../README.en.md)
 
-**0.2.0 · USB kit**　Dedicated local settings, bilingual offline USB page, fork workflow and local packaging. Verified the merged image layout and simulated writes in memory. Physical flashing, networking and acoustic checks remain pending. See the [build guide](build.en.md).
+**0.2.0 · Release and silent hardware test**　Public releases, local settings, an offline USB page and [fork or local builds](build.en.md). Command-line USB flashing and verification passed on the target board. Browser writes were simulated. Browser-to-device flashing, network changes and audible tests are pending.
+
+### Offline hardware measurements
+
+Local ESP-IDF 6.1.1 builds on one board with dual microphones, hardware reference, AEC and Jarvis WakeNet. The amplifier was off, the DAC muted and I²S forced to zero. Cumulative counters were sampled after about 15 seconds of capture per boot.
+
+| Capture configuration | Batches fed | Discarded batches | Lost DMA buffers |
+| --- | ---: | ---: | ---: |
+| Default compiler settings, 8 descriptors, high-performance full duplex | 87 | 87 | 736 |
+| Capture speed optimization, 16 descriptors, high-performance full duplex | 222 | 8 | 15 |
+| Same settings, low-cost full duplex | 233 | 0 | 0 |
+
+The last run decoded 3,000 silent packets over 60 seconds with zero playback underruns. At about 96 seconds after boot, 1,487 batches had been processed without dropped batches or DMA losses. These short offline results cannot establish echo suppression, wake accuracy, network performance or long-term stability. Test residual echo in low-cost mode separately. See [diagnostics](acoustics.en.md).
 
 **0.1.0-dev · Phase 1 · Engineering build verified. Hardware acceptance pending.** Check Actions on each revision. No test data is sent to a speaker.
 
