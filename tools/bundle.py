@@ -91,6 +91,7 @@ def web():
 def pack(public: str):
     """按显式清单打包，网络参数始终从空白常量创建。"""
     files = {
+        "VERSION": (ROOT / "VERSION").read_bytes(),
         "merged.bin": (BUILD / "merged.bin").read_bytes(),
         "flash.html": (ROOT / "flash/dist/flash.html").read_bytes(),
         "device.ini": BLANK.encode(),
@@ -119,7 +120,10 @@ def pack(public: str):
     with ZipFile(temp, "w", compression=ZIP_DEFLATED) as archive:
         for name, data in files.items():
             archive.writestr(name, data)
-    temp.replace(dist / "cleartone-esp32s3.zip")
+    archive_path = dist / "cleartone-esp32s3.zip"
+    temp.replace(archive_path)
+    digest = hashlib.sha256(archive_path.read_bytes()).hexdigest()
+    (dist / "SHA256SUMS").write_bytes(f"{digest}  {archive_path.name}\n".encode("ascii"))
 
 
 def main():

@@ -1,5 +1,6 @@
 **
 !CMakeLists.txt
+!VERSION
 !dependencies.lock
 !partitions.csv
 !sdkconfig.defaults

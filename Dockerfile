@@ -8,7 +8,7 @@ RUN npm test && npm run build
 
 FROM espressif/idf:v6.1.1 AS firmware
 WORKDIR /source
-COPY CMakeLists.txt dependencies.lock partitions.csv sdkconfig.defaults LICENSE NOTICE.md ./
+COPY CMakeLists.txt VERSION dependencies.lock partitions.csv sdkconfig.defaults LICENSE NOTICE.md ./
 COPY main/*.cpp main/*.hpp main/CMakeLists.txt main/idf_component.yml main/Kconfig.projbuild main/
 COPY config/audio.ini config/
 COPY tools/bundle.py tools/
