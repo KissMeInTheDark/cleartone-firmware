@@ -1,0 +1,17 @@
+{
+  "name": "cleartone-usb",
+  "private": true,
+  "type": "module",
+  "license": "0BSD",
+  "scripts": {
+    "build": "node build.js",
+    "test": "node --test test.js"
+  },
+  "dependencies": {
+    "@noble/hashes": "2.5.1",
+    "esptool-js": "0.7.1"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

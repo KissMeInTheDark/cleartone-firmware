@@ -31,5 +31,9 @@ dependencies.lock.*
 compile_commands.json
 *.elf
 *.map
+dist/
+node_modules/
+device.ini
+*.ini.bak
 *.exe
 *.o

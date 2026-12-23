@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-SCRIPT_HASH'; style-src 'sha256-STYLE_HASH'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ClearTone · USB</title>
+  <style>/* STYLE */</style>
+</head>
+<body>
+  <header>
+    <strong><svg viewBox="0 0 36 36" aria-hidden="true"><path d="M4 15v6m7-13v20m7-24v28m7-21v14m7-10v6"/></svg>ClearTone</strong>
+    <button id="lang" lang="en">English</button>
+  </header>
+  <main>
+    <aside>
+      <small>ESP32-S3 · 16 MB</small>
+      <h1 data-en="USB installer">USB 刷机</h1>
+      <p data-en="Use a USB data cable. Close other serial tools before connecting.">用 USB 数据线连接开发板，先关闭占用串口的其他工具。</p>
+      <svg viewBox="0 0 300 145" aria-hidden="true" class="cable">
+        <path d="M-10 71H92" stroke="#151513" stroke-width="19"/>
+        <path d="M-10 66H92" stroke="#4f4d49" stroke-width="4"/>
+        <rect x="177" y="41" width="69" height="61" rx="5" fill="#aeaba3"/>
+        <rect x="177" y="40" width="69" height="58" rx="5" fill="#e3e1da"/>
+        <path d="M216 51h13v12h-13zm0 24h13v12h-13z" fill="#302f2b"/>
+        <rect x="68" y="48" width="42" height="46" rx="10" fill="#d84d1c"/>
+        <rect x="90" y="28" width="100" height="87" rx="15" fill="#b84013"/>
+        <rect x="90" y="24" width="100" height="85" rx="15" fill="#ff743d"/>
+        <path d="M120 63v8m10-19v30m10-36v42m10-32v22m10-15v8" stroke="#933212" stroke-width="5" stroke-linecap="round"/>
+      </svg>
+      <p data-en="Offline only. Files stay on this computer and are sent to the USB device.">仅在本机处理文件，通过 USB 写入设备，全程无需联网。</p>
+    </aside>
+    <section>
+      <noscript>请启用 JavaScript。Please enable JavaScript.</noscript>
+      <fieldset id="settings">
+        <legend data-en="Write mode">写入方式</legend>
+        <div class="modes">
+          <label><input type="radio" name="mode" id="full" checked><span data-en="Firmware + settings">固件和配置</span></label>
+          <label><input type="radio" name="mode" id="only"><span data-en="Settings only">仅更新配置</span></label>
+        </div>
+        <label id="imageRow" class="file">
+          <b>merged.bin</b>
+          <span id="binSize"></span>
+          <span data-en="Choose file">选择文件</span>
+          <input type="file" id="bin" accept=".bin" aria-label="merged.bin">
+        </label>
+        <label class="file">
+          <b>device.ini</b>
+          <span id="iniSize"></span>
+          <span data-en="Choose file">选择文件</span>
+          <input type="file" id="ini" accept=".ini" aria-label="device.ini">
+        </label>
+        <label class="confirm">
+          <input type="checkbox" id="confirm">
+          <span id="warning"></span>
+        </label>
+      </fieldset>
+      <button id="start" disabled data-en="Select port and write">选择串口并写入</button>
+      <progress id="bar" max="100" value="0" aria-label="USB" hidden></progress>
+      <div id="status" role="status"></div>
+    </section>
+  </main>
+  <footer>Waveshare ESP32-S3-AUDIO-Board v1.1 · N16R8</footer>
+  <script>/* SCRIPT */</script>
+</body>
+</html>
