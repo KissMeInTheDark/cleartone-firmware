@@ -40,7 +40,7 @@ Run set-target once. In **ClearTone**, save settings to your local `sdkconfig`. 
 | --- | --- |
 | WIFI_SSID / WIFI_PASSWORD | Empty. 2.4 GHz, 1–32 bytes for SSID, up to 63 bytes for password |
 | SERVER_URL | Empty. Device-reachable HTTPS origin with trusted certificate, e.g. `https://speaker.example.org`. Optional port, no path, trailing slash, credentials or query. HTTPS uses `pool.ntp.org` for time |
-| DEVICE_KEY | Empty. Use only `CT_DEVICE_KEY` from the server's local `.env`. 32–96 URL-safe characters. Never install the admin key |
+| DEVICE_KEY | Empty. Run `docker compose exec server cleartone keys` in the deployment directory and use only `CT_DEVICE_KEY`. For a standalone JAR, use the corresponding environment variable. Use 32–96 letters, digits, hyphens or underscores. Never install the admin key |
 | ALLOW_HTTP | Off. Only for isolated LAN tests. HTTP exposes credentials and media in transit |
 | MIC_GAIN / REF_GAIN | 30 / 27 dB, 0–37. Check clipping and levels |
 | MIC_DISTANCE_MM | 40 is an initial estimate. Measure the port centers and set 10–250 mm |

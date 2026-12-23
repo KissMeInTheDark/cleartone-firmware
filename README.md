@@ -51,7 +51,7 @@ idf.py build
 | --- | --- |
 | WIFI_SSID / WIFI_PASSWORD | 留空。2.4 GHz 网络，名称 1–32 字节，密码最多 63 字节 |
 | SERVER_URL | 留空。填设备可达的 HTTPS 源地址，例如 `https://speaker.example.org`，可带端口，不带路径、尾部斜线、查询串或账号。需要受信任证书和网络时间，HTTPS 模式使用 `pool.ntp.org` 校时 |
-| DEVICE_KEY | 留空。只用服务端本地 `.env` 的 `CT_DEVICE_KEY`，32–96 个 URL 安全字符。管理员密钥不能写入固件 |
+| DEVICE_KEY | 留空。在服务端部署目录执行 `docker compose exec server cleartone keys`，只填 `CT_DEVICE_KEY` 的值。使用单独 JAR 时取对应环境变量。限 32–96 个字母、数字、短横线或下划线。管理员密钥不能写入固件 |
 | ALLOW_HTTP | 默认关闭。只在隔离的测试局域网启用，HTTP 会明文传输密钥和媒体。不要把回环地址填入板子 |
 | MIC_GAIN / REF_GAIN | 30 / 27 dB，允许 0–37，按实际电平和削顶调整 |
 | MIC_DISTANCE_MM | 40 为调试初值，允许 10–250。请根据两支麦克风声孔中心距离实测校准 |
