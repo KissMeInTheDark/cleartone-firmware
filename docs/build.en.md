@@ -1,8 +1,16 @@
-# Build from a fork or local source
+# Download, build and release the USB kit
 
 [简体中文](build.md) · [USB guide](flash.en.md) · [Overview](../README.en.md)
 
-For a ready-made kit, sign in to GitHub and download the artifact from a successful **Firmware & USB kit** run. No local compiler is needed.
+## Download and verify the latest release
+
+Open **Releases** on the right of the repository home page. Choose the release marked **Latest**. Under **Assets**, save **`cleartone-esp32s3.zip`** and **`SHA256SUMS`** from the same release in an empty directory. Public releases require no sign-in. Skip the two `Source code` archives, which contain only source files.
+
+In that directory, run `sha256sum -c SHA256SUMS` on Linux. In Windows PowerShell, run `Get-FileHash .\cleartone-esp32s3.zip -Algorithm SHA256` and compare the result with the ZIP entry in the checksum file, ignoring case. If the values differ, stop and download the files again.
+
+Extract the verified ZIP to a separate directory and follow the [USB guide](flash.en.md) to fill in the blank `device.ini`. The second `SHA256SUMS` inside the ZIP covers the extracted files except the editable `device.ini`.
+
+To try a specific commit, sign in with read access to the repository. Select a successful **Actions → Firmware & USB kit** run and download `cleartone-esp32s3.zip` from **Artifacts** within 14 days.
 
 ## Settings
 
@@ -25,8 +33,21 @@ Choose **Code → Download ZIP**, extract it and enter the folder containing `Do
 docker buildx build --target assets --output type=local,dest=dist .
 ~~~
 
-The result is `dist/cleartone-esp32s3.zip`. No Git history or port access is needed. The first build requires internet access and several GB of storage.
+The outputs are `dist/cleartone-esp32s3.zip` and `dist/SHA256SUMS`. No Git history or port access is needed. The first build requires internet access and several GB of storage.
 
 With ESP-IDF 6.1.1, ESP32-S3 tools, Node.js 22 and npm already installed, activate the IDF shell and run `python tools/bundle.py` instead. Both methods package the same file layout. Timestamps may differ across builds. After extraction verify `sha256sum -c SHA256SUMS`, or compare `Get-FileHash .\merged.bin -Algorithm SHA256` on Windows.
 
-If the workflow button is missing, check the default branch, write permissions and Actions settings. [Downloads](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts) require GitHub sign-in. Review the bundled third-party terms before redistribution.
+## Publish a release as a maintainer
+
+Enable Actions in your own repository and check your permission to push tags. For example, to release `0.2.0`, put the single line `0.2.0` in the root `VERSION` file, without a leading `v`. Commit and push the changes. Check the current commit and the repository that `origin` points to, then create and push the matching `vX.Y.Z` tag on that commit.
+
+~~~sh
+git tag v0.2.0
+git push origin refs/tags/v0.2.0
+~~~
+
+Pushing the matching version tag triggers automatic publication. After tests, build and verification pass, check **Releases → Assets** for both `cleartone-esp32s3.zip` and `SHA256SUMS`. Ordinary branch pushes produce Actions artifacts only. Never move or reuse an existing tag. For a fix, increment the version and create a new tag.
+
+## Troubleshooting
+
+If the workflow button is missing, check the default branch, write permissions and Actions settings. [Actions artifact downloads](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts) require GitHub sign-in. Review the bundled third-party terms before redistribution.

@@ -6,9 +6,13 @@
 
 ## 下载和刷机
 
-1. 在 GitHub **Actions → Firmware & USB kit** 选择成功的运行，在 **Artifacts** 下载 `cleartone-esp32s3.zip`。若要自己出包，参见 [Fork 和本地打包指南](docs/build.md)。
-2. 解压后在本机编辑 `device.ini`，填入 Wi-Fi、服务地址和设备密钥。用桌面 Chrome 或 Edge 打开 `flash.html`，按[图形刷机操作说明](docs/flash.md)选择合并镜像、配置和正确的 USB 串口。完整烧写前先备份。
-3. 以后只修改 Wi-Fi 或服务地址，选择“仅更新配置”。无需安装 ESP-IDF、配网应用或上传凭据。
+1. 打开本仓库主页右侧的 **Releases**，进入标有 **Latest** 的版本，在 **Assets** 下载 **`cleartone-esp32s3.zip`** 和校验清单 `SHA256SUMS`。公开仓库无需登录。跳过 GitHub 自动生成的 `Source code` 源码包。
+2. [核对 ZIP 校验值](docs/build.md)并解压。包内不含网络凭据。在服务端部署目录执行 `docker compose exec server cleartone keys`，只把 `CT_DEVICE_KEY` 的值填入本机 `device.ini` 的 `device_key`，再填写 Wi-Fi 和服务地址。
+3. 先备份设备，再用桌面 Chrome 或 Edge 打开 `flash.html`，按[图形刷机说明](docs/flash.md)选择同包的 `merged.bin`、填好的 `device.ini` 和正确的 USB 串口。以后只换网络或服务地址，选择“仅更新配置”。
+
+无需安装 ESP-IDF 或配网应用。需要指定提交的构建时，登录 GitHub 后可下载保留 14 天的 Actions 构建包。另见 [Fork、本地打包和发布指南](docs/build.md)。
+
+没有有效网络配置时，设备会离线执行一次 60 秒静音自检，保持功放关闭。只有配置有效且收到播放目标后才允许出声。
 
 公开编译参数位于 [config/audio.ini](config/audio.ini)。只调整增益、麦距和单双麦模式时改这里。网络参数永远不要提交到仓库。
 
@@ -27,7 +31,7 @@
 | 麦克风 | ES7210 四槽采集，双麦 + 硬件参考，支持单麦对照。24 kHz 同步转换为 16 kHz，送入 ESP-SR AFE |
 | 唤醒 | 默认英语 **Jarvis**。确认后保留 600 ms 预卷和四秒处理后音频，易失内存内覆盖，不上传、不写卡。窗口结束后保持原有暂停状态或继续 |
 | 播放 | ES8311 单声道，24 kHz PCM16 输出。接收服务端 48 kbit/s Opus 定长流，2 秒起播水位、断供后 5 秒恢复水位，短尾单独处理 |
-| 控制 | K1 加、K2 暂停或继续、K3 减。网页管理端可选曲、停止和调音量。开机目标音量 5，0 静音，上限 60 |
+| 控制 | K1 加、K2 暂停或继续、K3 减。网页管理端可选曲、停止和调音量。开机功放关闭，服务端默认目标音量 5，0 静音，上限 60 |
 | 诊断 | 每五秒串口摘要，联网后向服务端报告电平、削顶、唤醒、缓存、重试、断供与错误码。网页显示实际回报和控制目标 |
 | 暂未提供 | 语义指令、语音识别、语音合成、对话模型、语音报错、SD 缓存、断电书签、自动连章、蓝牙、LCD、配网应用、OTA、多设备管理 |
 

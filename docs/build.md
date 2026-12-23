@@ -1,12 +1,21 @@
-# 从 Fork 或本地源码生成刷机包
+# 下载、构建和发布刷机包
 
 [English](build.en.md) · [本地刷机](flash.md) · [返回](../README.md)
 
-## 选一条最合适的路
+## 下载并校验最新版本
+
+在仓库主页右侧打开 **Releases**，选择标有 **Latest** 的版本。展开 **Assets**，把 **`cleartone-esp32s3.zip`** 和同一版本的 **`SHA256SUMS`** 保存到同一个空目录。公开仓库无需登录。标为 `Source code` 的两个文件只含源码。
+
+在该目录校验压缩包。Linux 执行 `sha256sum -c SHA256SUMS`。Windows PowerShell 执行 `Get-FileHash .\cleartone-esp32s3.zip -Algorithm SHA256`，将结果与清单中 ZIP 对应的值比较，忽略大小写。校验不符时请停止刷写，重新下载。
+
+校验通过后解压到单独的目录，按[本地刷机说明](flash.md)填写空白的 `device.ini`。ZIP 内的另一份 `SHA256SUMS` 用于校验解压后的文件，不包含需要自行编辑的 `device.ini`。
+
+## 选择构建方式
 
 | 我想做什么 | 方法 | 本机要求 |
 | --- | --- | --- |
-| 使用现成包 | 从已成功的 Actions 运行下载 `cleartone-esp32s3.zip` | 登录 GitHub，桌面浏览器 |
+| 使用最新发布版 | 从 Releases 下载已编译的刷机包 | 桌面 Chrome 或 Edge |
+| 试用指定提交 | 从成功的 Actions 运行下载构建包，保留 14 天 | 登录 GitHub，需有仓库读取权限 |
 | 自己调整麦克风增益或间距 | Fork 后编辑 `config/audio.ini`，使用自己的 Actions | 无需本地编译工具 |
 | 只下载源码在本机打包 | Docker Buildx 一条命令 | Docker + Linux 容器，首次拉取镜像需联网 |
 | 本地维护固件 | 在 ESP-IDF 终端运行脚本 | ESP-IDF 6.1.1、ESP32-S3 工具、Node.js 22 和 npm |
@@ -40,7 +49,7 @@
 docker buildx build --target assets --output type=local,dest=dist .
 ~~~
 
-Docker 以隔离的 Node 和 ESP-IDF 阶段生成离线工具和镜像，结果在 `dist/cleartone-esp32s3.zip`。无须 Git 历史、远端账号或串口。第一次构建会下载工具链和公开组件，需预留数 GB 磁盘。资源有限时请使用 Fork 路线。
+Docker 以隔离的 Node 和 ESP-IDF 阶段生成离线工具和镜像，结果为 `dist/cleartone-esp32s3.zip` 和 `dist/SHA256SUMS`。无须 Git 历史、远端账号或串口。第一次构建会下载工具链和公开组件，需预留数 GB 磁盘。资源有限时请使用 Fork 路线。
 
 如已安装开发环境，可在已激活的 ESP-IDF 6.1.1 终端中使用以下命令，路径同上。
 
@@ -51,6 +60,17 @@ python tools/bundle.py
 ~~~
 
 两种构建均校验镜像与配置，打包入口都是 `tools/bundle.py`。不同机器的编译时间戳等可能不同，不能假定哈希完全一致。解压后可在目录执行 `sha256sum -c SHA256SUMS`。Windows 可以用 `Get-FileHash .\merged.bin -Algorithm SHA256` 与清单对照。
+
+## 维护者发布新版本
+
+在自己的仓库启用 Actions，并确认有权推送标签。例如，发布 `0.2.0` 时，将仓库根目录的 `VERSION` 写成单行 `0.2.0`，不加 `v`。提交并推送该版本的改动，核对当前提交和 `origin` 指向的仓库，再为这个提交创建并推送同版本的 `vX.Y.Z` 标签。
+
+~~~sh
+git tag v0.2.0
+git push origin refs/tags/v0.2.0
+~~~
+
+推送匹配的版本标签会触发自动发布。测试、构建和校验通过后，在 **Releases → Assets** 确认 `cleartone-esp32s3.zip` 和 `SHA256SUMS` 都已就绪。普通分支推送只生成 Actions 构建包。已用过的标签不得移动或复用，修复后请递增版本号并创建新标签。
 
 ## 排查
 

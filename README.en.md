@@ -6,9 +6,13 @@ An experimental, screen-free network speaker for long-form listening. Its compan
 
 ## Get the USB kit
 
-In **Actions → Firmware & USB kit**, choose a successful run and download `cleartone-esp32s3.zip` from **Artifacts**. For a custom build, [fork or build locally](docs/build.en.md) and edit only [config/audio.ini](config/audio.ini).
+1. On this repository's home page, open **Releases** on the right. Choose the release marked **Latest**. Under **Assets**, download **`cleartone-esp32s3.zip`** and its checksum file `SHA256SUMS`. Public releases require no sign-in. Skip GitHub's automatic `Source code` archives.
+2. [Verify the ZIP](docs/build.en.md) and extract it. The kit contains no network credentials. In the server deployment directory, run `docker compose exec server cleartone keys`. Copy only the value of `CT_DEVICE_KEY` into `device_key` in your local `device.ini`. Fill in the Wi-Fi settings and server address.
+3. Back up the board. Open `flash.html` in desktop Chrome or Edge and follow the [USB guide](docs/flash.en.md) to select the included `merged.bin`, your edited `device.ini` and the correct serial port. Use settings-only mode for later network changes.
 
-Extract the ZIP, privately fill out `device.ini` and open `flash.html` in desktop Chrome or Edge. Follow the [USB guide](docs/flash.en.md) to select the merged image, configuration and serial port. Back up first. Use settings-only mode for subsequent network changes. No setup app or local toolchain is required.
+Without valid network settings, the device runs a 60-second silent check once per boot, with the amplifier off. A playback target is required before audio is enabled.
+
+No setup app or local toolchain is required. For a specific commit, sign in to download its Actions artifact within 14 days. To customize [config/audio.ini](config/audio.ini), see the [fork, local build and release guide](docs/build.en.md).
 
 ## Motivation and capabilities
 
@@ -17,7 +21,7 @@ A cup hitting a desk should not interrupt a book. A Wi-Fi hiccup should not repe
 - Two ES7210 microphones and an analog speaker reference share a 24 kHz clock. Identical filters convert all three inputs to 16 kHz for local AEC and WakeNet. A single-mic configuration is available for comparison.
 - Say **Jarvis**. In dual-mic mode a verified wake channel opens a four-second local listening window. Ordinary voice activity has no pause action. The latest 600 ms of pre-roll and four seconds after wake remain in volatile memory, never uploaded. An existing manual pause survives the window.
 - A dedicated producer buffers up to 60 seconds of 48 kbit/s mono Opus in PSRAM. The player starts with two seconds queued, refills to five after starvation and handles short tails. Output is mono PCM16 at 24 kHz via ES8311. It keeps the clock running while paused.
-- K1 raises volume, K2 toggles pause, K3 lowers volume. Range 0–60, initial target 5. The web console shows requested and reported states, levels, clipping, wakes, buffering, retries and underruns.
+- K1 raises volume, K2 toggles pause, K3 lowers volume. The amplifier is off at startup. Volume is 0–60, with a default server target of 5. The web console shows requested and reported states, levels, clipping, wakes, buffering, retries and underruns.
 - No speech transcription, synthesis, spoken failure prompts, LLM, semantic commands, SD cache, persistent bookmark, chapter queue, Bluetooth, LCD, provisioning app, OTA or fleet support in this phase.
 
 ## Developer build with ESP-IDF
