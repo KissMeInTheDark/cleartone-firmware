@@ -1,10 +1,10 @@
 #include "player.hpp"
 #include "board.hpp"
+#include "device_config.hpp"
 #include "stream_policy.hpp"
 
 #include <mutex>
 #include <strings.h>
-#include "sdkconfig.h"
 #include "esp_crt_bundle.h"
 #include "esp_heap_caps.h"
 #include "esp_http_client.h"
@@ -92,8 +92,9 @@ Result receive(esp_http_client_handle_t client, const Session &request, int tota
 
 /** 每次重连都重新验证实体，拒绝把完整响应或其他版本拼入现有队列。 */
 Result download(const Session &request) {
-    char url[sizeof(CONFIG_CT_SERVER_URL "/api/media/") + 64];
-    std::snprintf(url, sizeof(url), "%s/api/media/%s", CONFIG_CT_SERVER_URL, request.id);
+    const auto &device = deviceConfig();
+    char url[sizeof(device.serverUrl) + sizeof("/api/media/") - 1 + 64];
+    std::snprintf(url, sizeof(url), "%s/api/media/%s", device.serverUrl, request.id);
     Headers headers;
     std::snprintf(headers.etag, sizeof(headers.etag), "\"%s\"", request.id);
     esp_http_client_config_t config{};
@@ -111,7 +112,7 @@ Result download(const Session &request) {
         ~Cleanup() { esp_http_client_cleanup(handle); }
     } cleanup{client};
 
-    if (esp_http_client_set_header(client, "Authorization", "Bearer " CONFIG_CT_DEVICE_KEY) != ESP_OK)
+    if (esp_http_client_set_header(client, "Authorization", device.authorization) != ESP_OK)
         return {"http_header"};
     const int64_t offset = request.queue.offset();
     if (offset) {

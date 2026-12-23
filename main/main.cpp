@@ -4,6 +4,7 @@
 #include "acoustic.hpp"
 #include "board.hpp"
 #include "control.hpp"
+#include "device_config.hpp"
 #include "player.hpp"
 #include "esp_crt_bundle.h"
 #include "esp_event.h"
@@ -78,8 +79,11 @@ int exchange(esp_http_client_handle_t client, Reply &reply, const Report &r) {
 /** 断网只延迟命令同步。已缓存的数据可继续播放，重连有上限退避。 */
 void network(void *) {
     Reply reply{};
+    const auto &device = deviceConfig();
+    char url[sizeof(device.serverUrl) + sizeof("/api/sync") - 1];
+    std::snprintf(url, sizeof(url), "%s/api/sync", device.serverUrl);
     esp_http_client_config_t cfg{};
-    cfg.url = CONFIG_CT_SERVER_URL "/api/sync";
+    cfg.url = url;
     cfg.method = HTTP_METHOD_POST;
     cfg.event_handler = collect;
     cfg.user_data = &reply;
@@ -92,7 +96,7 @@ void network(void *) {
         vTaskDelete(nullptr);
         return;
     }
-    ESP_ERROR_CHECK(esp_http_client_set_header(client, "Authorization", "Bearer " CONFIG_CT_DEVICE_KEY));
+    ESP_ERROR_CHECK(esp_http_client_set_header(client, "Authorization", device.authorization));
     ESP_ERROR_CHECK(esp_http_client_set_header(client, "Content-Type", "application/x-www-form-urlencoded"));
     int last = 0;
     int delay = 500;
@@ -124,49 +128,29 @@ void onLink(void *, esp_event_base_t base, int32_t event, void *data) {
     }
 }
 
-/** 生产默认仅接受 HTTPS，本地隔离实验需单独编译开启 HTTP。 */
-bool configured() {
-    const char *url = CONFIG_CT_SERVER_URL;
-    const char *key = CONFIG_CT_DEVICE_KEY;
-    bool tls = std::strncmp(url, "https://", 8) == 0;
-    bool allowed = tls;
-#ifdef CONFIG_CT_ALLOW_HTTP
-    allowed |= std::strncmp(url, "http://", 7) == 0;
-#endif
-    const size_t skip = tls ? 8 : 7;
-    return allowed && std::strlen(url) > skip && std::strlen(url) <= 192 &&
-           std::strpbrk(url + skip, "/@?# \r\n\t") == nullptr &&
-           std::strlen(key) >= 32 && std::strlen(key) <= 96 &&
-           std::strspn(key, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_") == std::strlen(key) &&
-           std::strlen(CONFIG_CT_WIFI_SSID) > 0 && std::strlen(CONFIG_CT_WIFI_SSID) <= 32 &&
-           std::strlen(CONFIG_CT_WIFI_PASSWORD) <= 63;
-}
-
+/** 仅在整套配置校验成功后初始化网络，凭据只交给内存中的 Wi-Fi 配置。 */
 void startNetwork() {
-    if (!configured()) {
-        ESP_LOGW(tag, "Offline acoustic mode: check local settings");
-        return;
-    }
+    const auto &device = deviceConfig();
     ESP_ERROR_CHECK(nvs_flash_init());
     ESP_ERROR_CHECK(esp_netif_init());
     ESP_ERROR_CHECK(esp_event_loop_create_default());
     ESP_ERROR_CHECK(esp_netif_create_default_wifi_sta() ? ESP_OK : ESP_ERR_NO_MEM);
-    esp_log_level_set("wifi", ESP_LOG_ERROR);
-    esp_log_level_set("esp_netif_handlers", ESP_LOG_ERROR);
+    // DNS 和 HTTP 库在连接失败时也可能打印主机名或 URL。
+    for (auto name : {"wifi", "esp_netif_handlers", "HTTP_CLIENT", "esp-tls", "esp-tls-mbedtls", "transport_base"})
+        esp_log_level_set(name, ESP_LOG_NONE);
     wifi_init_config_t config = WIFI_INIT_CONFIG_DEFAULT();
     ESP_ERROR_CHECK(esp_wifi_init(&config));
     ESP_ERROR_CHECK(esp_wifi_set_storage(WIFI_STORAGE_RAM));
     ESP_ERROR_CHECK(esp_event_handler_register(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, onLink, nullptr));
     ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, onLink, nullptr));
     wifi_config_t station{};
-    std::memcpy(station.sta.ssid, CONFIG_CT_WIFI_SSID, std::min(sizeof(station.sta.ssid), std::strlen(CONFIG_CT_WIFI_SSID)));
-    std::memcpy(station.sta.password, CONFIG_CT_WIFI_PASSWORD,
-                std::min(sizeof(station.sta.password), std::strlen(CONFIG_CT_WIFI_PASSWORD)));
+    std::memcpy(station.sta.ssid, device.ssid, std::strlen(device.ssid));
+    std::memcpy(station.sta.password, device.password, std::strlen(device.password));
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
     ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &station));
     ESP_ERROR_CHECK(esp_wifi_start());
     ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_NONE));
-    if (std::strncmp(CONFIG_CT_SERVER_URL, "https://", 8) == 0) {
+    if (std::strncmp(device.serverUrl, "https://", 8) == 0) {
         esp_sntp_config_t clock = ESP_NETIF_SNTP_DEFAULT_CONFIG("pool.ntp.org");
         ESP_ERROR_CHECK(esp_netif_sntp_init(&clock));
     }
@@ -214,6 +198,7 @@ void controls(void *) {
 } // namespace
 
 extern "C" void app_main() {
+    const bool configured = ct::loadDeviceConfig();
     targets = xQueueCreate(1, sizeof(ct::Target));
     reports = xQueueCreate(1, sizeof(Report));
     ESP_ERROR_CHECK(targets && reports ? ESP_OK : ESP_ERR_NO_MEM);
@@ -222,5 +207,6 @@ extern "C" void app_main() {
     ct::startAcoustic([] { detected = true; });
     ESP_ERROR_CHECK(xTaskCreate(controls, "control", 5120, nullptr, 7, nullptr) == pdPASS ?
                     ESP_OK : ESP_ERR_NO_MEM);
-    startNetwork();
+    if (configured) startNetwork();
+    else ESP_LOGW(tag, "Offline acoustic mode: check local settings");
 }
