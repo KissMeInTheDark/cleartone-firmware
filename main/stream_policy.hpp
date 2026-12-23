@@ -108,7 +108,7 @@ inline Result validate(int status, int64_t length, bool chunked, bool etagMatche
     const int64_t bytes = offset + length;
     if (total && int64_t(total) * packetBytes != bytes) return {"length"};
     if (offset) {
-        char expected[64];
+        char expected[80];
         std::snprintf(expected, sizeof(expected), "bytes %lld-%lld/%lld",
                       (long long)offset, (long long)(bytes - 1), (long long)bytes);
         if (!contentRange || std::strcmp(contentRange, expected)) return {"range"};
