@@ -30,7 +30,7 @@ The device sends `GET /api/media/{id}` to the configured server. The identifier 
 
 Connection failures, header or body read failures, and HTTP 408, 425, 429 and 5xx trigger retries. Backoff starts at 250 ms and doubles up to 4 seconds. Buffered audio continues playing. Losing the control connection alone does not interrupt the stream. Authentication failures, missing files, inconsistent entities or ranges, decoding errors and speaker write failures stop the current session. Fix the cause and select the track again. For initialization failures, check PSRAM and task resources before restarting.
 
-The serial log reports `first_packet_ms` from track selection to the first complete queued packet, including waits and retries. Download failures report the reason, resume offset and retry decision.
+The serial log reports `first_packet_ms` from track selection to the first complete queued packet, including waits and retries. For the same generation, `first_write_ms` measures time until the first successful I²S write. Measure audible onset externally. Download failures report the reason, resume offset and retry decision.
 
 ## Verification
 

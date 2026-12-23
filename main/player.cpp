@@ -219,11 +219,22 @@ void renderTask(void *) {
         }
         const bool ok = writeSpeaker(play ? pcm : silence, samples);
         if (play) {
-            std::lock_guard lock(guard);
-            if (session.current(epoch)) {
-                if (ok) ++session.queue.played;
-                else session.error = {"speaker"};
+            int64_t firstUs = -1;
+            unsigned generation = 0;
+            {
+                std::lock_guard lock(guard);
+                if (session.current(epoch)) {
+                    if (ok) {
+                        // 首次提交给 I²S 与实际声压出现之间仍有 DMA 和模拟链路延迟。
+                        if (session.queue.played++ == 0) {
+                            firstUs = esp_timer_get_time() - session.selectedUs;
+                            generation = session.generation;
+                        }
+                    } else session.error = {"speaker"};
+                }
             }
+            if (firstUs >= 0) ESP_LOGI(tag, "gen=%u first_write_ms=%lld", generation,
+                                      (long long)(firstUs / 1000));
             decoded = false;
         }
         if (!ok) vTaskDelay(pdMS_TO_TICKS(20));
