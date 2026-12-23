@@ -1,0 +1,6 @@
+dependencies:
+  idf: ">=6.1.1,<6.2"
+  espressif/esp-sr: "==3.0.0"
+  espressif/esp_codec_dev: "==1.6.2"
+  espressif/esp_audio_codec: "==2.5.0"
+  espressif/esp_io_expander_tca95xx_16bit: "==2.0.2"
