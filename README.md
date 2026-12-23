@@ -4,6 +4,14 @@
 
 **为听书与长时间聆听设计的无屏网络音箱固件。** 目标板为微雪 Waveshare ESP32-S3-AUDIO-Board v1.1（N16R8）。本项目配合同一 GitHub 账号下的 `cleartone-server` 工作。第一阶段处于工程验证期，还没有实机声学合格结论。
 
+## 下载和刷机
+
+1. 在 GitHub **Actions → Firmware & USB kit** 选择成功的运行，在 **Artifacts** 下载 `cleartone-esp32s3.zip`。若要自己出包，参见 [Fork 和本地打包指南](docs/build.md)。
+2. 解压后在本机编辑 `device.ini`，填入 Wi-Fi、服务地址和设备密钥。用桌面 Chrome 或 Edge 打开 `flash.html`，按[图形刷机操作说明](docs/flash.md)选择合并镜像、配置和正确的 USB 串口。完整烧写前先备份。
+3. 以后只修改 Wi-Fi 或服务地址，选择“仅更新配置”。无需安装 ESP-IDF、配网应用或上传凭据。
+
+公开编译参数位于 [config/audio.ini](config/audio.ini)。只调整增益、麦距和单双麦模式时改这里。网络参数永远不要提交到仓库。
+
 ## 为什么开发
 
 听书时，一个杯子放到桌上的声音就让播放停住，或是 Wi-Fi 抖动后重新读上一句，都会破坏持续收听。我们把体验拆成可测的三件事。
@@ -25,7 +33,9 @@
 
 **硬件范围**　仅针对上述板型与接线开发。16 MB Flash、8 MB 八线 PSRAM、ES7210、ES8311、TCA9555、板载双麦与硬件回采都是当前配置的前提。LCD 不用接。其他批次、开发板、外接麦克风组合和不同回采电路没有验证。核对[厂商资料](https://docs.waveshare.net/ESP32-S3-AUDIO-Board/)和[板级测量说明](docs/acoustics.md)。
 
-## 从零构建
+## 开发者使用 ESP-IDF
+
+刷机包通过独立配置分区 `ctconfig` 提供网络设置。只有该分区全为空白时才回退到以下 SDK 设置。分区有内容但校验失败时保持离线，不混用两处凭据。
 
 安装 [Espressif ESP-IDF](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/get-started/index.html) **v6.1.1** 和 esp32s3 工具，进入已导出 IDF 环境的终端。在本仓库根目录执行，首次需要访问公开组件仓库。`dependencies.lock` 固定组件版本。
 
@@ -57,11 +67,11 @@ idf.py -p PORT flash monitor
 
 - 串口确认四槽输入、模型名、AFE 管线和电平。出现 `Offline acoustic mode` 时检查四个网络项与明文开关。运行时无配网热点，无需手机应用。
 - 先把输出调到最低合适音量。通过服务端 Web 页点播准备好的曲目，观察回采随播放变化、缓冲增长、断供计数和错误码。确认设备播放后说 Jarvis，观察临时暂停和恢复。K2 主动暂停必须保持。
-- 配置改变后重新构建并烧写。`sdkconfig`、构建目录、固件、串口日志和调试转储都可能包含敏感信息。凭据编入镜像，不具备物理防提取保障。使用独立测试网络及可轮换的专用密钥。不要共享个人构建。
+- 使用 SDK 内建参数时配置改变后重新构建并烧写。`sdkconfig`、构建目录、固件、串口日志和调试转储都可能包含敏感信息。凭据编入镜像，不具备物理防提取保障。使用独立测试网络及可轮换的专用密钥。不要共享个人构建。
 
 ## 工程与贡献
 
 - [进度、测试矩阵、验收门槛](docs/progress.md) · [回声与唤醒实验](docs/acoustics.md) · [错误码与断网复测](docs/playback.md) · [参与开发](CONTRIBUTING.md) · [安全说明](SECURITY.md)
 - 代码路径为 `main/board.cpp`（硬件）、`acoustic.cpp`（采集和唤醒）、`player.cpp`（预取和解码）、`main.cpp`（设备控制与诊断）。`tests/` 为可在 PC 上运行的边界测试。GitHub Actions 在推送和拉取请求上执行测试和空配置构建。
 - **开发声明**　使用 OpenAI Codex（GPT-6）协调开发、集成、测试和文档，GPT-6.3 Astra（high）协作实现音频与 Web 模块。运行时无需大语言模型或模型服务密钥。WakeNet 属于本地唤醒模型。
-- 项目原创代码采用 [0BSD](LICENSE)。[第三方组件与模型](NOTICE.md) 各自保留原授权，公开仓库不附带其二进制或任何媒体。
+- 项目原创代码采用 [0BSD](LICENSE)。[第三方组件与模型](NOTICE.md) 各自保留原授权，Git 源码不附带个人音频，构建出的刷机包包含目标板所需的唤醒模型和第三方声明。

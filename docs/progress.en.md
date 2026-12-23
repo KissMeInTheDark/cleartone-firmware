@@ -2,6 +2,8 @@
 
 [简体中文](progress.md) · [Overview](../README.en.md)
 
+**0.2.0 · USB kit**　Dedicated local settings, bilingual offline USB page, fork workflow and local packaging. Verified the merged image layout and simulated writes in memory. Physical flashing, networking and acoustic checks remain pending. See the [build guide](build.en.md).
+
 **0.1.0-dev · Phase 1 · Engineering build verified. Hardware acceptance pending.** Check Actions on each revision. No test data is sent to a speaker.
 
 The four-slot audio path, synchronized filters, AEC, offline wake engine and model partition build for ESP32-S3. Host tests cover filter response (relative RMS error below 0.001), wake holds with manual pause, three ring wraps, startup and refill thresholds, short tails, stale sessions, invalid headers and resume. None of these tests establishes acoustic accuracy or sustained hardware performance.

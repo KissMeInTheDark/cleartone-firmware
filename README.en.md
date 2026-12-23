@@ -4,6 +4,12 @@
 
 An experimental, screen-free network speaker for long-form listening. Its companion repository is `cleartone-server` under the same GitHub account. Phase 1 targets the **Waveshare ESP32-S3-AUDIO-Board v1.1 N16R8**. On-device acoustic acceptance is pending.
 
+## Get the USB kit
+
+In **Actions → Firmware & USB kit**, choose a successful run and download `cleartone-esp32s3.zip` from **Artifacts**. For a custom build, [fork or build locally](docs/build.en.md) and edit only [config/audio.ini](config/audio.ini).
+
+Extract the ZIP, privately fill out `device.ini` and open `flash.html` in desktop Chrome or Edge. Follow the [USB guide](docs/flash.en.md) to select the merged image, configuration and serial port. Back up first. Use settings-only mode for subsequent network changes. No setup app or local toolchain is required.
+
 ## Motivation and capabilities
 
 A cup hitting a desk should not interrupt a book. A Wi-Fi hiccup should not repeat a sentence. ClearTone measures microphone capture, intentional wake-ups and continuous playback separately.
@@ -14,7 +20,9 @@ A cup hitting a desk should not interrupt a book. A Wi-Fi hiccup should not repe
 - K1 raises volume, K2 toggles pause, K3 lowers volume. Range 0–60, initial target 5. The web console shows requested and reported states, levels, clipping, wakes, buffering, retries and underruns.
 - No speech transcription, synthesis, spoken failure prompts, LLM, semantic commands, SD cache, persistent bookmark, chapter queue, Bluetooth, LCD, provisioning app, OTA or fleet support in this phase.
 
-## Build, configure and flash
+## Developer build with ESP-IDF
+
+The dedicated `ctconfig` partition takes priority. Only a fully blank partition falls back to the SDK settings below. Malformed configuration leaves the device offline.
 
 Check the [board documentation](https://docs.waveshare.net/ESP32-S3-AUDIO-Board/). Required hardware includes 16 MB flash, 8 MB octal PSRAM, TCA9555 and the audio components above. Other boards and revisions are unverified. The screen may stay disconnected.
 
@@ -54,4 +62,4 @@ See [acceptance tests](docs/progress.en.md), [hardware and AEC](docs/acoustics.e
 
 OpenAI Codex (GPT-6) coordinated implementation, integration, testing and documentation. GPT-6.3 Astra (high) assisted with audio and web modules. No LLM runs on the speaker. WakeNet is an offline wake-word model.
 
-Original code is licensed under [0BSD](LICENSE). [Third-party licenses](NOTICE.md) remain separate. No media or third-party model binaries are bundled.
+Original code is licensed under [0BSD](LICENSE). [Third-party licenses](NOTICE.md) remain separate. The kit includes the wake model and third-party notices. No personal media is bundled.

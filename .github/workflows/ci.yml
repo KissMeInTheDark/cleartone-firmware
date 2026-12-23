@@ -28,6 +28,7 @@ jobs:
         run: docker buildx build --target assets --output type=local,dest=dist .
       - name: Verify kit files and empty network template
         run: |
+          mkdir -p build/kit
           unzip -q dist/cleartone-esp32s3.zip -d build/kit
           cd build/kit
           sha256sum -c SHA256SUMS
