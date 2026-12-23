@@ -161,7 +161,7 @@ void startNetwork() {
 /** 只有识别器确认才进入四秒收听窗口。暂停或停止不会被窗口超时撤销。 */
 void controls(void *) {
     Controls c;
-    int gain = -1;
+    int output = 0;
     unsigned previous = 0, held = 0;
     int64_t next = 0;
     for (;;) {
@@ -179,17 +179,19 @@ void controls(void *) {
             held = keys;
         }
         previous = keys;
-        setPaused(c.hold(now));
-        if (gain != c.gain) volume(gain = c.gain);
-        Report report{c.desired.generation, c.listening(now), gain, playback(), levels()};
+        // 离线检测只运行静音帧，既没有远端目标也不能开启功放。
+        if (c.desired.generation) setPaused(c.hold(now));
+        const int gain = c.speakerGain(now);
+        if (output != gain) volume(output = gain);
+        Report report{c.desired.generation, c.listening(now), c.gain, playback(), levels()};
         xQueueOverwrite(reports, &report);
         if (now >= next) {
             const auto &m = report.input;
             const auto &p = report.player;
             ESP_LOGI(tag, "mic=%d/%d ref=%d clean=%d clips=%d wakes=%d state=%s cause=%s "
-                     "buffer_ms=%d position_ms=%d retries=%d gaps=%d heap_min=%u",
+                     "buffer_ms=%d position_ms=%d retries=%d gaps=%d output=%d heap_min=%u",
                      m.mic1, m.mic2, m.ref, m.clean, m.clips, m.wakes, p.state, p.error,
-                     p.bufferedMs, p.playedMs, p.retries, p.underruns, unsigned(esp_get_minimum_free_heap_size()));
+                     p.bufferedMs, p.playedMs, p.retries, p.underruns, output, unsigned(esp_get_minimum_free_heap_size()));
             next = now + 5000000;
         }
         vTaskDelay(pdMS_TO_TICKS(20));
@@ -203,7 +205,7 @@ extern "C" void app_main() {
     reports = xQueueCreate(1, sizeof(Report));
     ESP_ERROR_CHECK(targets && reports ? ESP_OK : ESP_ERR_NO_MEM);
     ct::initBoard();
-    ct::startPlayer();
+    ct::startPlayer(configured);
     ct::startAcoustic([] { detected = true; });
     ESP_ERROR_CHECK(xTaskCreate(controls, "control", 5120, nullptr, 7, nullptr) == pdPASS ?
                     ESP_OK : ESP_ERR_NO_MEM);

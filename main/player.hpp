@@ -9,8 +9,8 @@ struct Playback {
     int bufferedMs, playedMs, retries, underruns;
 };
 
-/** 在板级音频初始化后调用一次，空闲时也维持扬声器时钟。 */
-void startPlayer();
+/** 无网络配置时运行一次静音自检，正常联网时等待点播。 */
+void startPlayer(bool configured);
 
 /** 切歌或重播时丢弃上一轮的队列及解码历史，空标识表示停止。 */
 void selectTrack(const char *id, unsigned generation);

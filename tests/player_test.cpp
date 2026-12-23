@@ -17,6 +17,24 @@ void check(bool ok, int line) {
 }
 #define CHECK(expr) check((expr), __LINE__)
 
+/** 离线检测无远端标识，完整走完一圈后必须停止，不干扰下次正常点播。 */
+void testOffline() {
+    static uint8_t storage[capacity * packetBytes];
+    Session s;
+    s.prepareSilence(storage, 1);
+    CHECK(s.active() && !s.id[0] && s.queue.complete() && s.queue.size() * packetMs == 60000);
+    uint8_t frame[packetBytes];
+    for (int i = 0; i < capacity; ++i) {
+        CHECK(s.queue.ready());
+        s.queue.peek(storage, frame);
+        CHECK(frame[0] == 0xfb && frame[1] == 0x41 && frame[2] == packetBytes - 5);
+        ++s.queue.played;
+    }
+    CHECK(!s.queue.ready() && s.queue.ended() && !s.queue.underruns);
+    s.select(nullptr, 2, 3);
+    CHECK(!s.active() && !s.queue.total);
+}
+
 /** 验证初始水位、断供计数、恢复水位与不足水位的完整尾部。 */
 void testWatermarks() {
     Queue q;
@@ -125,6 +143,7 @@ void testResponse() {
 } // namespace
 
 int main() {
+    testOffline();
     testWatermarks();
     testQueue();
     testSelection();

@@ -189,6 +189,7 @@ void renderTask(void *) {
     static constexpr int16_t silence[samples] = {};
     unsigned epoch = 0;
     bool decoded = false;
+    bool diagnostic = false;
     for (;;) {
         bool play = false;
         bool reset;
@@ -197,8 +198,11 @@ void renderTask(void *) {
             std::lock_guard lock(guard);
             reset = epoch != session.epoch;
             epoch = session.epoch;
-            if (reset) decoded = false;
-            if (session.id[0] && session.current(epoch) && !paused) {
+            if (reset) {
+                decoded = false;
+                diagnostic = !session.id[0] && session.queue.total > 0;
+            }
+            if (session.active() && session.current(epoch) && !paused) {
                 auto &queue = session.queue;
                 const int before = queue.underruns;
                 play = queue.ready();
@@ -218,7 +222,8 @@ void renderTask(void *) {
             if (session.current(epoch) && !decoded) session.error = {"decode"};
             play = session.current(epoch) && !paused;
         }
-        const bool ok = writeSpeaker(play ? pcm : silence, samples);
+        // 自检也实际解码每一帧，但始终向 DMA 送零，禁止解码器异常产生有声数据。
+        const bool ok = writeSpeaker(play && !diagnostic ? pcm : silence, samples);
         if (play) {
             int64_t firstUs = -1;
             unsigned generation = 0;
@@ -243,13 +248,19 @@ void renderTask(void *) {
 }
 } // namespace
 
-void startPlayer() {
+void startPlayer(bool configured) {
     storage = static_cast<uint8_t *>(heap_caps_malloc(capacity * packetBytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
     esp_opus_dec_cfg_t cfg{24000, 1, ESP_OPUS_DEC_FRAME_DURATION_20_MS, false};
     if (!storage) initError = "psram";
     else if (esp_opus_dec_open(&cfg, sizeof(cfg), &decoder) != ESP_AUDIO_ERR_OK) initError = "decoder";
-    else if (xTaskCreate(renderTask, "speaker", 16384, nullptr, 10, nullptr) != pdPASS) initError = "output_task";
-    else if (xTaskCreate(fetchTask, "media", 9216, nullptr, 4, &fetcher) != pdPASS) initError = "fetch_task";
+    else {
+        if (!configured) {
+            session.prepareSilence(storage, esp_timer_get_time());
+            ESP_LOGI(tag, "offline test: %d silent Opus frames, TX forced to zero", capacity);
+        }
+        if (xTaskCreate(renderTask, "speaker", 16384, nullptr, 10, nullptr) != pdPASS) initError = "output_task";
+        else if (configured && xTaskCreate(fetchTask, "media", 9216, nullptr, 4, &fetcher) != pdPASS) initError = "fetch_task";
+    }
     if (initError) ESP_LOGE(tag, "init=%s", initError);
 }
 
@@ -271,7 +282,7 @@ Playback playback() {
     std::lock_guard lock(guard);
     const auto &q = session.queue;
     const char *state = initError || session.failed() ? "error" :
-                        !session.id[0] ? "idle" : q.ended() ? "ended" :
+                        !session.active() ? "idle" : q.ended() ? "ended" :
                         paused ? "paused" : q.playing ? "playing" : "buffering";
     const char *error = initError ? initError : session.error.reason;
     return {state, error ? error : "none", q.size() * packetMs, q.played * packetMs,

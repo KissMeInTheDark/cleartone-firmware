@@ -113,22 +113,36 @@ void initBoard() {
     i2c_master_bus_handle_t bus;
     ESP_ERROR_CHECK(i2c_new_master_bus(&config, &bus));
     ESP_ERROR_CHECK(esp_io_expander_new_i2c_tca95xx_16bit(bus, ESP_IO_EXPANDER_I2C_TCA9555_ADDRESS_000, &io));
+    // TCA9555 复位时输出锁存全高。先预置低电平，再切到输出，避免在 DAC 初始化时打开功放。
+    uint32_t latch = 0;
+    ESP_ERROR_CHECK(io->read_output_reg(io, &latch));
+    ESP_ERROR_CHECK(io->write_output_reg(io, latch & ~amp));
+    ESP_ERROR_CHECK(esp_io_expander_set_dir(io, amp, IO_EXPANDER_OUTPUT));
     ESP_ERROR_CHECK(esp_io_expander_set_dir(io, keys, IO_EXPANDER_INPUT));
     initDuplex();
     initCodecs(bus);
-    // TCA9555 上电输出锁存为高，等 DAC 静音后才将功放引脚切为输出。
-    ESP_ERROR_CHECK(esp_io_expander_set_dir(io, amp, IO_EXPANDER_OUTPUT));
-    ESP_ERROR_CHECK(esp_io_expander_set_level(io, amp, 1));
+    // 直接回读引脚和 ES8311 静音位，不以驱动写入成功代替硬件回执。
+    int reg = 0;
+    ESP_ERROR_CHECK(io->read_input_reg(io, &latch));
+    ESP_ERROR_CHECK(dac->get_reg(dac, 0x31, &reg));
+    ESP_LOGI(tag, "startup pa=%u dac_mute=%u", unsigned(bool(latch & amp)), unsigned((reg & 0x60) == 0x60));
+    ESP_ERROR_CHECK(!(latch & amp) && (reg & 0x60) == 0x60 ? ESP_OK : ESP_ERR_INVALID_STATE);
     ESP_LOGI(tag, "24 kHz, TX 2x32 / RX 4x16, mic=%d dB ref=%d dB", CONFIG_CT_MIC_GAIN, CONFIG_CT_REF_GAIN);
 }
 
 void volume(int value) {
     value = std::clamp(value, 0, 100);
-    if (value > 0 && dac->set_vol(dac, (value - 100) * 0.5f) != ESP_OK) {
-        ESP_LOGE(tag, "DAC volume failed");
+    if (value == 0) {
+        ESP_ERROR_CHECK_WITHOUT_ABORT(esp_io_expander_set_level(io, amp, 0));
+        ESP_ERROR_CHECK_WITHOUT_ABORT(dac->mute(dac, true));
         return;
     }
-    ESP_ERROR_CHECK_WITHOUT_ABORT(dac->mute(dac, value == 0));
+    if (dac->set_vol(dac, (value - 100) * 0.5f) != ESP_OK || dac->mute(dac, false) != ESP_OK) {
+        ESP_LOGE(tag, "DAC volume failed");
+        ESP_ERROR_CHECK_WITHOUT_ABORT(esp_io_expander_set_level(io, amp, 0));
+        return;
+    }
+    ESP_ERROR_CHECK_WITHOUT_ABORT(esp_io_expander_set_level(io, amp, 1));
 }
 
 unsigned buttons() {

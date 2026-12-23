@@ -30,7 +30,7 @@ struct Target {
 /** 音量和播放各自带版本，重复轮询不得撤销用户在设备按键上的选择。 */
 struct Controls {
     Target desired{};
-    int gain = 5;
+    int gain = 0;
     bool paused = true;
     int64_t until = 0;
 
@@ -47,6 +47,9 @@ struct Controls {
         if ((mask & 2) && desired.id[0]) paused = !paused;
         if (mask & 4) gain = std::max(0, gain - 2);
     }
+
+    /** 只有明确选中的可播放目标才能打开功放。离线按键和空闲音量同步都不能解除静音。 */
+    int speakerGain(int64_t now) const { return desired.id[0] && !hold(now) ? gain : 0; }
 
     void wake(int64_t now) { until = now + 4000000; }
     bool listening(int64_t now) const { return now < until; }

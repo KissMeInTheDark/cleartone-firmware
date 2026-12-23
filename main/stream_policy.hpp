@@ -86,6 +86,16 @@ struct Session {
         }
     }
 
+    /** 无网络配置时将一整圈静音 Opus 帧交给同一个解码器，始终不设置远程曲目标识。 */
+    void prepareSilence(uint8_t *storage, int64_t nowUs) {
+        // RFC 6716 §3.2.5，20 ms 单声道静音帧，Code 3 单帧填充到定长包。
+        constexpr uint8_t silence[packetBytes] = {0xfb, 0x41, packetBytes - 5, 0xff, 0xfe};
+        select(nullptr, 0, nowUs);
+        queue.total = capacity;
+        while (queue.push(storage, silence)) {}
+    }
+
+    bool active() const { return id[0] || queue.total; }
     bool failed() const { return error.reason && !error.retry; }
     bool current(unsigned ticket) const { return ticket == epoch && !failed(); }
 };
