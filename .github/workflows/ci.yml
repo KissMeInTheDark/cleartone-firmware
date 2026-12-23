@@ -1,4 +1,4 @@
-name: Audio firmware
+name: Firmware & USB kit
 on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
@@ -9,29 +9,33 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Check control policy, buffering, resampling and HTTP ranges
+      - name: Check configuration, control policy, playback and acoustic filters
         run: |
+          python3 -m unittest discover -s tests -p 'test_*.py' -v
           for src in tests/*_test.cpp; do
             g++ -std=c++17 -O2 -Wall -Wextra -Werror "$src" -o /tmp/test
             /tmp/test
           done
   esp32s3:
+    needs: host
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    container: espressif/idf:v6.1.1
-    defaults:
-      run:
-        shell: bash
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Build offline firmware and WakeNet partition
+      - name: Build with the same isolated stages as the local command
+        run: docker buildx build --target assets --output type=local,dest=dist .
+      - name: Verify kit files and empty network template
         run: |
-          . "$IDF_PATH/export.sh"
-          idf.py set-target esp32s3
-          idf.py build
-          test -s build/cleartone.bin
-          test -s build/srmodels/srmodels.bin
-          grep -q '^CONFIG_CT_DEVICE_KEY=""' sdkconfig
-          grep -q '^CONFIG_CT_WIFI_SSID=""' sdkconfig
+          unzip -q dist/cleartone-esp32s3.zip -d build/kit
+          cd build/kit
+          sha256sum -c SHA256SUMS
+          test -s flash.html && test -s merged.bin
+          test "$(grep -Ec '^(ssid|password|server_url|device_key)=$' device.ini)" = 4
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/cleartone-esp32s3.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
