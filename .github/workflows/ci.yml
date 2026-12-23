@@ -1,0 +1,37 @@
+name: Audio firmware
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  host:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check control policy, buffering, resampling and HTTP ranges
+        run: |
+          for src in tests/*_test.cpp; do
+            g++ -std=c++17 -O2 -Wall -Wextra -Werror "$src" -o /tmp/test
+            /tmp/test
+          done
+  esp32s3:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container: espressif/idf:v6.1.1
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build offline firmware and WakeNet partition
+        run: |
+          . "$IDF_PATH/export.sh"
+          idf.py set-target esp32s3
+          idf.py build
+          test -s build/cleartone.bin
+          test -s build/srmodels/srmodels.bin
+          grep -q '^CONFIG_CT_DEVICE_KEY=""' sdkconfig
+          grep -q '^CONFIG_CT_WIFI_SSID=""' sdkconfig
