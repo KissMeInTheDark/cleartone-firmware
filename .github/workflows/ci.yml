@@ -50,6 +50,20 @@ jobs:
           test -s flash.html
           test -s merged.bin
           cmp VERSION ../../VERSION
+          python3 - <<'PY'
+          from pathlib import Path
+          import sys
+
+          sys.path.insert(0, "../..")
+          from tools import bundle
+
+          bundle.check_image(Path("merged.bin").read_bytes(), Path("VERSION").read_bytes())
+          public, _ = bundle.profile(Path("../../config/audio.ini"))
+          assert Path("audio.ini").read_bytes() == public.encode()
+          covered = {line.split("  ", 1)[1] for line in Path("SHA256SUMS").read_text().splitlines()}
+          expected = {p.as_posix() for p in Path(".").rglob("*") if p.is_file()} - {"device.ini", "SHA256SUMS"}
+          assert covered == expected
+          PY
           printf '%s\n' '[cleartone]' 'ssid=' 'password=' 'server_url=' 'device_key=' 'allow_http=0' | cmp - device.ini
       - name: Verify the outer checksum produced by the local build command
         working-directory: dist
@@ -100,17 +114,21 @@ jobs:
             cleartone-esp32s3.zip SHA256SUMS <<'NOTES'
           ## 简体中文
 
+          固件按信号选择同名接入点，分核处理双麦输入，缓存充足后分批预取。见[本版本实测记录与验收范围](${{ github.server_url }}/${{ github.repository }}/blob/${{ github.sha }}/docs/progress.md)。
+
           仅适用于 Waveshare ESP32-S3-AUDIO-Board v1.1 N16R8。请先备份原有数据。完整刷写可能覆盖分区表和 NVS。启用 Flash 加密或安全启动的设备请勿使用。
 
           1. 在 Assets 下载 `cleartone-esp32s3.zip` 和 `SHA256SUMS`。用外层清单核对 ZIP 的 SHA-256，再解压到私人目录。
           2. 阅读 `README.md`，仅在本机填写 `device.ini` 中的 Wi-Fi、服务地址和 `CT_DEVICE_KEY`。请勿填入管理员密钥，勿上传配置文件。
-          3. 使用桌面 Chrome 或 Edge 打开 `flash.html`，按说明选择同包的 `merged.bin` 和本机配置。
+          3. 使用桌面 Chrome 或 Edge 打开 `flash.html`，升级固件请选择完整刷写，使用同包的 `merged.bin` 和本机配置。
 
           ## English
+
+          The firmware ranks matching access points by signal strength, splits microphone capture and processing across cores, and paces prefetch after filling the startup buffer. See [measurements and test scope](${{ github.server_url }}/${{ github.repository }}/blob/${{ github.sha }}/docs/progress.en.md).
 
           For Waveshare ESP32-S3-AUDIO-Board v1.1 N16R8 only. Back up your data first. A full installation can overwrite the partition table and NVS. Do not use this kit with flash encryption or secure boot.
 
           1. Download `cleartone-esp32s3.zip` and `SHA256SUMS` under Assets. Verify the ZIP against the external checksum before extracting it to a private folder.
           2. Read `README.en.md`. Enter Wi-Fi settings, the server URL and the value of `CT_DEVICE_KEY` in `device.ini` locally. Never enter the admin key or upload this file.
-          3. Open `flash.html` in desktop Chrome or Edge and follow the instructions with the bundled `merged.bin` and your local configuration.
+          3. Open `flash.html` in desktop Chrome or Edge and choose full installation to upgrade firmware using the bundled `merged.bin` and your local settings.
           NOTES
