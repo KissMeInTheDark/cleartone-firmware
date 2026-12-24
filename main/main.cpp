@@ -31,7 +31,7 @@ QueueHandle_t targets, reports;
 
 /** 只传递定长状态，无音频指针和会话密钥。 */
 struct Report {
-    unsigned generation;
+    SyncVersion applied;
     bool listening;
     int gain;
     Playback player;
@@ -42,6 +42,13 @@ struct Reply {
     size_t length{};
     char text[128]{};
     bool invalid{};
+};
+
+/** 客户端保留表单和回调指针，缓冲区与网络任务同寿命。 */
+struct SyncExchange {
+    char form[512]{};
+    Reply reply{};
+    SyncVersion header{}, received{};
 };
 
 /** 在接收边界拒绝截断、内嵌零字节和超长响应。 */
@@ -59,14 +66,22 @@ esp_err_t collect(esp_http_client_event_t *event) {
 }
 
 /** 复用控制连接。媒体连接和声学处理完全独立。 */
-int exchange(esp_http_client_handle_t client, Reply &reply, const Report &r) {
+int exchange(esp_http_client_handle_t client, SyncExchange &sync, const Report &r) {
     const auto &p = r.player;
     const auto &m = r.input;
-    char form[512];
+    // 首次尚未应用目标时不带等待头。后续只在版本变化时让客户端重新分配头值。
+    if (r.applied != sync.header) {
+        char value[33];
+        r.applied.format(value);
+        if (esp_http_client_set_header(client, "X-ClearTone-Wait", value) != ESP_OK) return -1;
+        sync.header = r.applied;
+    }
+    auto &form = sync.form;
+    auto &reply = sync.reply;
     int n = std::snprintf(form, sizeof(form),
         "generation=%u&state=%s&error=%s&bufferedMs=%d&playedMs=%d&retries=%d&underruns=%d"
         "&mic1=%d&mic2=%d&ref=%d&clean=%d&clips=%d&wakes=%d&listening=%d&volume=%d",
-        r.generation, p.state, p.error, p.bufferedMs, p.playedMs, p.retries, p.underruns,
+        r.applied.generation, p.state, p.error, p.bufferedMs, p.playedMs, p.retries, p.underruns,
         m.mic1, m.mic2, m.ref, m.clean, m.clips, m.wakes, r.listening, r.gain);
     reply = {};
     if (n <= 0 || n >= int(sizeof(form)) || esp_http_client_set_post_field(client, form, n) != ESP_OK ||
@@ -75,13 +90,15 @@ int exchange(esp_http_client_handle_t client, Reply &reply, const Report &r) {
     if (code != 200) return code;
     Target command{};
     if (reply.invalid || !command.parse(reply.text)) return -2;
+    sync.received = command.version();
     xQueueOverwrite(targets, &command);
     return 200;
 }
 
 /** 断网只延迟命令同步。已缓存的数据可继续播放，重连有上限退避。 */
 void network(void *) {
-    Reply reply{};
+    SyncExchange sync{};
+    SyncSchedule schedule{};
     const auto &device = deviceConfig();
     char url[sizeof(device.serverUrl) + sizeof("/api/sync") - 1];
     std::snprintf(url, sizeof(url), "%s/api/sync", device.serverUrl);
@@ -89,7 +106,7 @@ void network(void *) {
     cfg.url = url;
     cfg.method = HTTP_METHOD_POST;
     cfg.event_handler = collect;
-    cfg.user_data = &reply;
+    cfg.user_data = &sync.reply;
     cfg.timeout_ms = 2500;
     cfg.disable_auto_redirect = true;
     cfg.crt_bundle_attach = esp_crt_bundle_attach;
@@ -101,24 +118,26 @@ void network(void *) {
     }
     ESP_ERROR_CHECK(esp_http_client_set_header(client, "Authorization", device.authorization));
     ESP_ERROR_CHECK(esp_http_client_set_header(client, "Content-Type", "application/x-www-form-urlencoded"));
+    ESP_LOGI(tag, "control wait enabled, period_ms=%d", SyncSchedule::periodMs);
     int last = 0;
-    int delay = 500;
     for (;;) {
+        const int64_t start = esp_timer_get_time();
         Report r{};
         int status = 0;
         if (!connected) {
             auto err = esp_wifi_connect();
             if (err != ESP_OK && err != ESP_ERR_WIFI_CONN) ESP_LOGW(tag, "Wi-Fi connect=%d", err);
         } else if (xQueuePeek(reports, &r, pdMS_TO_TICKS(200)) == pdTRUE) {
-            status = exchange(client, reply, r);
+            status = exchange(client, sync, r);
             if (status != 200) esp_http_client_close(client);
         }
         if (last != status) {
             ESP_LOGI(tag, "sync=%d (0 offline, -1 transport, -2 protocol)", status);
             last = status;
         }
-        delay = status == 200 ? 500 : std::min(4000, delay * 2);
-        vTaskDelay(pdMS_TO_TICKS(delay));
+        const int64_t elapsedMs = (esp_timer_get_time() - start) / 1000;
+        const int delay = schedule.delayMs(status, r.applied, sync.received, elapsedMs);
+        vTaskDelay(std::max<TickType_t>(1, pdMS_TO_TICKS(delay)));
     }
 }
 
@@ -231,7 +250,7 @@ void controls(void *) {
         if (c.desired.generation) setPaused(c.hold(now));
         const int gain = c.speakerGain(now);
         if (output != gain) volume(output = gain);
-        Report report{c.desired.generation, c.listening(now), c.gain, playback(), levels()};
+        Report report{c.desired.version(), c.listening(now), c.gain, playback(), levels()};
         xQueueOverwrite(reports, &report);
         if (now >= next) {
             const auto &m = report.input;

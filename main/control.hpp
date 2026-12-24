@@ -1,16 +1,51 @@
 #pragma once
 
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <charconv>
 #include <algorithm>
 #include "stream_policy.hpp"
 
 namespace ct {
+/** 控制任务实际应用的选曲、播放和音量版本。 */
+struct SyncVersion {
+    unsigned generation{}, transportRev{}, volumeRev{};
+
+    bool operator!=(const SyncVersion &other) const {
+        return generation != other.generation || transportRev != other.transportRev || volumeRev != other.volumeRev;
+    }
+
+    /** 三个十进制版本各最多十位，另留两个空格和结束符。 */
+    void format(char (&text)[33]) const {
+        std::snprintf(text, sizeof(text), "%u %u %u", generation, transportRev, volumeRev);
+    }
+};
+
+/** 旧服务端立即响应时补足 500 ms 周期，新目标只让出一次控制任务的处理时间。 */
+struct SyncSchedule {
+    static constexpr int periodMs = 500;
+    int retryMs = 1000;
+
+    /** 请求耗时只抵扣正常同步周期，失败始终从一秒开始独立退避。 */
+    int delayMs(int status, SyncVersion applied, SyncVersion received, int64_t elapsedMs) {
+        if (status != 200) {
+            const int delay = retryMs;
+            retryMs = std::min(4000, retryMs * 2);
+            return delay;
+        }
+        retryMs = 1000;
+        if (applied != received) return 30;
+        return elapsedMs >= periodMs ? 0 : periodMs - int(elapsedMs);
+    }
+};
+
 /** 设备只接受短小且完整的目标快照，不接收远端 URL 或脚本。 */
 struct Target {
     unsigned generation{}, play{}, volume{}, transportRev{}, volumeRev{};
     char id[65]{};
+
+    SyncVersion version() const { return {generation, transportRev, volumeRev}; }
 
     bool parse(const char *text) {
         const char *end = text + std::strlen(text);

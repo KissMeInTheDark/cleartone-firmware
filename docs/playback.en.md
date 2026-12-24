@@ -6,9 +6,15 @@
 
 The network task queues compressed packets in a PSRAM ring buffer. Each 120-byte packet contains 20 ms of mono Opus at 48 kbit/s. A contiguous 360000-byte allocation holds 3000 packets, or 60 seconds. A full queue blocks the producer until the output task releases a slot.
 
-The output task follows the DMA write clock. Each packet yields 480 mono PCM16 samples at 24 kHz. Playback starts at 100 packets (2 seconds) and resumes after an underrun at 250 packets (5 seconds). Once the full track has arrived, the remaining packets play immediately, even for short tracks. The output task writes silence while idle, paused, buffering or finished to keep the clock running. Pausing allows prefetch to continue while the playback position stays at the last packet submitted to the output device.
+The output task follows the DMA write clock. Each packet yields 480 mono PCM16 samples at 24 kHz. Playback starts at 100 packets (2 seconds) and resumes after an underrun at 250 packets (5 seconds). Once the full track has arrived, the remaining packets play immediately, even for short tracks. The output task writes silence while idle, paused, buffering or finished to keep the clock running. A pause stops the next frame while prefetch continues. If an I²S write is in progress, the device finishes it before reporting `paused`. From that acknowledgement the position stays fixed.
 
 Selecting or replaying a track resets the queue, decoder history and counters. Control calls do not wait for the network. The network task checks a local sequence number before accepting data from a pending request. Audio already submitted to DMA can still play. A pending network operation can delay the next request until it returns. The configured timeout per operation is 2500 ms.
+
+### Control delivery and startup timing
+
+The first sync gets the target. Once applied, its generation, transport revision and volume revision travel in `X-ClearTone-Wait` on the existing `POST /api/sync` connection. A compatible server waits up to 500 ms when the versions match and responds as soon as a command changes them. An immediate unchanged response from an older server leaves the rest of the roughly 500 ms period to the device. After a changed target the device yields about 30 ms for local control. Failure backoff is 1, 2 and then 4 seconds, capped at 4 seconds.
+
+Updating both ends enables this automatically with existing network settings. The startup log `control wait enabled` indicates firmware support. Match the command, `target generation` and `first_write_ms` by generation. Host-to-serial timing includes network and logging delays. Measure acoustic onset separately.
 
 ### Prefetch and network diagnostics
 
