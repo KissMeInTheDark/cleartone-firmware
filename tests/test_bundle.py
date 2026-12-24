@@ -30,9 +30,29 @@ class BundleTest(unittest.TestCase):
             _, sdk = bundle.profile(bundle.ROOT / "config/audio.ini")
             blank = 'CONFIG_IDF_TARGET="esp32s3"\n' + sdk
             blank += "".join(f'CONFIG_{name}=""\n' for name in bundle.PRIVATE)
+            for missing in bundle.RUNTIME_STATS:
+                config.write_text(blank + "\n".join(s for s in bundle.RUNTIME_STATS if s != missing), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "runtime statistics"):
+                    bundle.check_config(config, sdk)
+            blank += "\n".join(bundle.RUNTIME_STATS) + "\n"
             config.write_text(blank, encoding="utf-8")
             bundle.check_config(config, sdk)
             for name in bundle.PRIVATE:
                 config.write_text(blank.replace(f'CONFIG_{name}=""', f'CONFIG_{name}="invalid"'), encoding="utf-8")
                 with self.assertRaises(ValueError):
                     bundle.check_config(config, sdk)
+
+    def test_image_matches_release(self):
+        """版本、项目名或合并边界不符时，阻止生成刷机包。"""
+        version = b"1.2.3\n"
+        image = bytearray(0x610000 + 4097)
+        image[0x10030:0x10035] = version.strip()
+        image[0x10050:0x10059] = b"cleartone"
+        bundle.check_image(image, version)
+        with self.assertRaises(ValueError):
+            bundle.check_image(image, b"1.2.4")
+        with self.assertRaises(ValueError):
+            bundle.check_image(image[:-1], version)
+        image[0x10050] = 0
+        with self.assertRaises(ValueError):
+            bundle.check_image(image, version)

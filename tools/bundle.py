@@ -20,6 +20,11 @@ RULES = {
     "single_mic": ("CT_SINGLE_MIC", 0, 1),
 }
 PRIVATE = ("CT_WIFI_SSID", "CT_WIFI_PASSWORD", "CT_DEVICE_KEY", "CT_SERVER_URL")
+RUNTIME_STATS = (
+    "CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS=y",
+    "CONFIG_FREERTOS_RUN_TIME_COUNTER_TYPE_U64=y",
+    "CONFIG_FREERTOS_RUN_TIME_STATS_USING_ESP_TIMER=y",
+)
 BLANK = "[cleartone]\nssid=\npassword=\nserver_url=\ndevice_key=\nallow_http=0\n"
 
 
@@ -51,9 +56,22 @@ def check_config(path: Path, expected: str):
             raise ValueError("Refusing a build with private configuration")
     if "CONFIG_CT_ALLOW_HTTP=y" in lines or 'CONFIG_IDF_TARGET="esp32s3"' not in lines:
         raise ValueError("Unexpected build target or HTTP setting")
+    if not lines.issuperset(RUNTIME_STATS):
+        raise ValueError("Missing 64-bit runtime statistics or ESP timer")
     for line in expected.splitlines():
         if line not in lines and not (line.endswith("=n") and f"# {line[:-2]} is not set" in lines):
             raise ValueError("Build and audio profile do not match")
+
+
+def check_image(image: bytes, version: bytes):
+    """核对合并镜像内的 ESP-IDF 应用描述符，防止打包旧应用或写到设备配置扇区。"""
+    if not 0x610000 + 4096 < len(image) < 0xE10000:
+        raise ValueError("Invalid model or device configuration boundary")
+    # 固定分区布局下应用从 0x10000 开始，描述符内版本和项目名各占 32 字节。
+    app = 0x10000
+    if (image[app + 48:app + 80].split(b"\0", 1)[0] != version.strip()
+            or image[app + 80:app + 112].split(b"\0", 1)[0] != b"cleartone"):
+        raise ValueError("Firmware project or version mismatch")
 
 
 def build(expected: str):
@@ -75,8 +93,6 @@ def build(expected: str):
             raise ValueError(f"Missing component: {name}")
     subprocess.run([sys.executable, "-m", "esptool", "--chip", "esp32s3", "merge-bin",
                     "-o", "merged.bin", "@flash_args"], cwd=BUILD, check=True)
-    if (BUILD / "merged.bin").stat().st_size > 0xE10000:
-        raise ValueError("Image overlaps the device configuration partition")
 
 
 def web():
@@ -103,6 +119,7 @@ def pack(public: str):
         "licenses/web.txt": (ROOT / "flash/dist/NOTICE.txt").read_bytes(),
         "licenses/esp-idf.txt": (Path(os.environ["IDF_PATH"]) / "LICENSE").read_bytes(),
     }
+    check_image(files["merged.bin"], files["VERSION"])
     for component in sorted((ROOT / "managed_components").iterdir()):
         if component.is_dir():
             for f in component.iterdir():
