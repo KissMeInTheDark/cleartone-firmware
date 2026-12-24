@@ -4,6 +4,8 @@
 
 An experimental, screen-free network speaker for long-form listening. Its companion repository is `cleartone-server` under the same GitHub account. Phase 1 targets the **Waveshare ESP32-S3-AUDIO-Board v1.1 N16R8**. On-device acoustic acceptance is pending.
 
+**v0.3.0** ranks matching Wi-Fi access points by signal strength, splits dual-mic capture and front-end processing across the two cores, and paces prefetch when enough audio is buffered. Candidate H played eight hours of silence on the target board without a DMA loss or playback underrun. All 40 separate media interruptions resumed at the correct packet boundary. See [measurements and remaining tests](docs/progress.en.md).
+
 ## Get the USB kit
 
 1. On this repository's home page, open **Releases** on the right. Choose the release marked **Latest**. Under **Assets**, download **`cleartone-esp32s3.zip`** and its checksum file `SHA256SUMS`. Public releases require no sign-in. Skip GitHub's automatic `Source code` archives.
@@ -21,12 +23,12 @@ A cup hitting a desk should not interrupt a book. A Wi-Fi hiccup should not repe
 - Two ES7210 microphones and an analog speaker reference share a 24 kHz clock. Identical filters convert all three inputs to 16 kHz for local AEC and WakeNet. A single-mic configuration is available for comparison.
 - Say **Jarvis**. In dual-mic mode a verified wake channel opens a four-second local listening window. Ordinary voice activity has no pause action. The latest 600 ms of pre-roll and four seconds after wake remain in volatile memory, never uploaded. An existing manual pause survives the window.
 - A dedicated producer buffers up to 60 seconds of 48 kbit/s mono Opus in PSRAM. The player starts with two seconds queued, refills to five after starvation and handles short tails. Output is mono PCM16 at 24 kHz via ES8311. It keeps the clock running while paused.
-- K1 raises volume, K2 toggles pause, K3 lowers volume. The amplifier is off at startup. Volume is 0–60, with a default server target of 5. The web console shows requested and reported states, levels, clipping, wakes, buffering, retries and underruns.
+- K1 raises volume, K2 toggles pause, K3 lowers volume. The amplifier is off at startup. Volume is 0–60, with a default server target of 5. The serial console reports Wi-Fi quality, per-core load and heap headroom alongside audio counters. The web console shows requested and reported states, levels, clipping, wakes, buffering, retries and underruns.
 - No speech transcription, synthesis, spoken failure prompts, LLM, semantic commands, SD cache, persistent bookmark, chapter queue, Bluetooth, LCD, provisioning app, OTA or fleet support in this phase.
 
 ## Developer build with ESP-IDF
 
-The dedicated `ctconfig` partition takes priority. Only a fully blank partition falls back to the SDK settings below. Malformed configuration leaves the device offline.
+If upgrading an existing SDK build, back up settings privately and start from [clean defaults](docs/build.en.md). The dedicated `ctconfig` partition takes priority. Only a fully blank partition falls back to the SDK settings below. Malformed configuration leaves the device offline.
 
 Check the [board documentation](https://docs.waveshare.net/ESP32-S3-AUDIO-Board/). Required hardware includes 16 MB flash, 8 MB octal PSRAM, TCA9555 and the audio components above. Other boards and revisions are unverified. The screen may stay disconnected.
 
@@ -44,7 +46,7 @@ Run set-target once. In **ClearTone**, save settings to your local `sdkconfig`. 
 | --- | --- |
 | WIFI_SSID / WIFI_PASSWORD | Empty. 2.4 GHz, 1–32 bytes for SSID, up to 63 bytes for password |
 | SERVER_URL | Empty. Device-reachable HTTPS origin with trusted certificate, e.g. `https://speaker.example.org`. Optional port, no path, trailing slash, credentials or query. HTTPS uses `pool.ntp.org` for time |
-| DEVICE_KEY | Empty. Run `docker compose exec server cleartone keys` in the deployment directory and use only `CT_DEVICE_KEY`. For a standalone JAR, use the corresponding environment variable. Use 32–96 letters, digits, hyphens or underscores. Never install the admin key |
+| DEVICE_KEY | Empty. Run `docker compose exec server cleartone keys` in the deployment directory and use only `CT_DEVICE_KEY`. When running the Go executable directly, use the corresponding environment variable. Use 32–96 letters, digits, hyphens or underscores. Never install the admin key |
 | ALLOW_HTTP | Off. Only for isolated LAN tests. HTTP exposes credentials and media in transit |
 | MIC_GAIN / REF_GAIN | 30 / 27 dB, 0–37. Check clipping and levels |
 | MIC_DISTANCE_MM | 40 is an initial estimate. Measure the port centers and set 10–250 mm |

@@ -2,6 +2,12 @@
 
 For Waveshare ESP32-S3-AUDIO-Board v1.1 N16R8. Use desktop Chrome or Edge, a data-capable USB cable and a working serial port. Check the board, power and port, close serial monitors and back up existing data first. The extracted kit works offline with no provisioning app.
 
+## Upgrade an existing installation
+
+Back up the device and keep your private `device.ini` safe. Choose **full installation** with the new image and your local settings to upgrade firmware. Settings-only mode writes just the device configuration. Full installation may overwrite NVS and existing partitions. Check the board and backups before proceeding.
+
+## Installation
+
 1. Extract the ZIP to a private folder. Edit `device.ini` locally. Keep it out of GitHub, issues and chat.
 2. Save as UTF-8 with the `[cleartone]` section and five keys. No quotes, extra lines or comments. LF and CRLF are supported. Spaces and equals signs in passwords are significant.
 3. Open `flash.html` in a desktop browser. Choose full installation, select `merged.bin` and your edited `device.ini`, confirm the overwrite warning and grant access to the correct port. Wait for verification. Reset if necessary.

@@ -38,7 +38,7 @@
 1. 登录 GitHub，打开本仓库，右上角点 **Fork → Create fork**。
 2. 打开自己 Fork 的 **Actions**。如果工作流被禁用，核对代码后启用。组织策略和 GitHub Actions 可用额度由仓库所有者控制。
 3. 在 **Code → config → audio.ini** 点编辑，保存并提交到分支。推送会自动开始构建。保留默认值时可直接在 **Actions → Firmware & USB kit → Run workflow** 选择分支并运行。
-4. 等待 **host** 和 **esp32s3** 两个任务都成功。打开这次运行的摘要页，在 **Artifacts** 下载 `cleartone-esp32s3.zip`。检查运行的提交是否与配置变更一致。默认保留 14 天，过期可重新运行。
+4. 等待 **host** 和 **esp32s3** 两个任务都成功。打开这次运行的摘要页，在 **Artifacts** 下载同一次运行的 `cleartone-esp32s3.zip` 和 `SHA256SUMS`，按上文步骤先核对压缩包。检查运行的提交是否与配置变更一致。默认保留 14 天，过期可重新运行。
 5. 解压后按[本地刷机说明](flash.md)填写 `device.ini`，用同包的 `flash.html` 刷写。拿到的是开箱可用的离线页面，刷机时无需 Node、Python、ESP-IDF 或配网应用。
 
 ## 路线 B · 下载源码后在本机打包
@@ -59,15 +59,19 @@ npm --version
 python tools/bundle.py
 ~~~
 
+从 v0.3.0 开始，`sdkconfig.defaults` 默认开启 FreeRTOS 运行统计，使用 ESP Timer 的微秒时钟和 64 位计数器。打包会检查这些选项和网络配置，并核对合并镜像的项目名、版本和配置分区边界。应用版本应与根目录的 `VERSION` 一致。
+
+直接使用 ESP-IDF 的开发者请注意，已有的 `sdkconfig` 可能保留旧值。统计未启用时串口 `cpu0` 和 `cpu1` 显示 −1。先在本机备份私有参数，再在干净的源码目录按默认值构建，重新写入并启动后生效。使用 Release 包无需单独设置。
+
 两种构建均校验镜像与配置，打包入口都是 `tools/bundle.py`。不同机器的编译时间戳等可能不同，不能假定哈希完全一致。解压后可在目录执行 `sha256sum -c SHA256SUMS`。Windows 可以用 `Get-FileHash .\merged.bin -Algorithm SHA256` 与清单对照。
 
 ## 维护者发布新版本
 
-在自己的仓库启用 Actions，并确认有权推送标签。例如，发布 `0.2.0` 时，将仓库根目录的 `VERSION` 写成单行 `0.2.0`，不加 `v`。提交并推送该版本的改动，核对当前提交和 `origin` 指向的仓库，再为这个提交创建并推送同版本的 `vX.Y.Z` 标签。
+在自己的仓库启用 Actions，并确认有权推送标签。例如，发布 `0.3.0` 时，将仓库根目录的 `VERSION` 写成单行 `0.3.0`，不加 `v`。提交并推送该版本的改动，核对当前提交和 `origin` 指向的仓库，再为这个提交创建并推送同版本的 `vX.Y.Z` 标签。
 
 ~~~sh
-git tag v0.2.0
-git push origin refs/tags/v0.2.0
+git tag v0.3.0
+git push origin refs/tags/v0.3.0
 ~~~
 
 推送匹配的版本标签会触发自动发布。测试、构建和校验通过后，在 **Releases → Assets** 确认 `cleartone-esp32s3.zip` 和 `SHA256SUMS` 都已就绪。普通分支推送只生成 Actions 构建包。已用过的标签不得移动或复用，修复后请递增版本号并创建新标签。

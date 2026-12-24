@@ -10,7 +10,13 @@ In that directory, run `sha256sum -c SHA256SUMS` on Linux. In Windows PowerShell
 
 Extract the verified ZIP to a separate directory and follow the [USB guide](flash.en.md) to fill in the blank `device.ini`. The second `SHA256SUMS` inside the ZIP covers the extracted files except the editable `device.ini`.
 
-To try a specific commit, sign in with read access to the repository. Select a successful **Actions → Firmware & USB kit** run and download `cleartone-esp32s3.zip` from **Artifacts** within 14 days.
+To try a specific commit, sign in with read access to the repository. Select a successful **Actions → Firmware & USB kit** run and download both `cleartone-esp32s3.zip` and `SHA256SUMS` from **Artifacts** within 14 days.
+
+## Build defaults
+
+Since v0.3.0, `sdkconfig.defaults` enables FreeRTOS runtime statistics with 64-bit counters and the ESP Timer microsecond clock. Packaging verifies these options and blank network fields. It checks the merged application name and version against the project and `VERSION`, and checks that the image ends before the settings partition.
+
+An existing ESP-IDF `sdkconfig` may retain older values. When statistics are disabled, `cpu0` and `cpu1` report −1. Back up private settings locally, build from a clean checkout with the new defaults, then reflash and restart. Release kits already include these settings.
 
 ## Settings
 
@@ -22,7 +28,7 @@ Edit the private `device.ini` only after extracting the kit. Never commit networ
 
 1. Sign in, choose **Fork → Create fork**, inspect the code and enable Actions in your own fork if necessary. Check organization policy and your Actions allowance.
 2. Edit **Code → config → audio.ini** and commit. Push triggers a build. For defaults, use **Actions → Firmware & USB kit → Run workflow** and choose your branch.
-3. Check that both **host** and **esp32s3** succeeded for the intended commit. In **Artifacts**, download `cleartone-esp32s3.zip`. Retention is 14 days. Run again if expired.
+3. Check that both **host** and **esp32s3** succeeded for the intended commit. Download `cleartone-esp32s3.zip` and `SHA256SUMS` from that run’s **Artifacts** and verify the ZIP as above. Retention is 14 days. Run again if expired.
 4. Extract everything, fill in `device.ini` locally and open the included `flash.html`. Follow the [USB instructions](flash.en.md).
 
 ## Local build
@@ -39,11 +45,11 @@ With ESP-IDF 6.1.1, ESP32-S3 tools, Node.js 22 and npm already installed, activa
 
 ## Publish a release as a maintainer
 
-Enable Actions in your own repository and check your permission to push tags. For example, to release `0.2.0`, put the single line `0.2.0` in the root `VERSION` file, without a leading `v`. Commit and push the changes. Check the current commit and the repository that `origin` points to, then create and push the matching `vX.Y.Z` tag on that commit.
+Enable Actions in your own repository and check your permission to push tags. For example, to release `0.3.0`, put the single line `0.3.0` in the root `VERSION` file, without a leading `v`. Commit and push the changes. Check the current commit and the repository that `origin` points to, then create and push the matching `vX.Y.Z` tag on that commit.
 
 ~~~sh
-git tag v0.2.0
-git push origin refs/tags/v0.2.0
+git tag v0.3.0
+git push origin refs/tags/v0.3.0
 ~~~
 
 Pushing the matching version tag triggers automatic publication. After tests, build and verification pass, check **Releases → Assets** for both `cleartone-esp32s3.zip` and `SHA256SUMS`. Ordinary branch pushes produce Actions artifacts only. Never move or reuse an existing tag. For a fix, increment the version and create a new tag.
