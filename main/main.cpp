@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <cstring>
@@ -18,6 +19,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
+#include "freertos/idf_additions.h"
 #include "nvs_flash.h"
 #include "sdkconfig.h"
 
@@ -129,6 +131,47 @@ void onLink(void *, esp_event_base_t base, int32_t event, void *data) {
     }
 }
 
+/** 低优先级采样无线质量与资源余量。只输出计数，不打印网络标识、凭据或录音。 */
+void monitorRadio(void *) {
+#if CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS
+    static TaskStatus_t stats[48];
+    uint64_t previousIdle[2] = {};
+    int64_t previous = 0;
+#endif
+    for (;;) {
+        vTaskDelay(pdMS_TO_TICKS(5000));
+        wifi_ap_record_t ap{};
+        bool joined = esp_wifi_sta_get_ap_info(&ap) == ESP_OK;
+        // 旧的本机 sdkconfig 可能未开启运行统计。无基线时用 -1 表示不可用。
+        int busy[2] = {-1, -1};
+        unsigned count = 0;
+#if CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS
+        const auto now = esp_timer_get_time();
+        count = uxTaskGetSystemState(stats, 48, nullptr);
+        for (int core = 0; core != 2; ++core) {
+            const auto idle = xTaskGetIdleTaskHandleForCore(core);
+            for (unsigned i = 0; i < count; ++i) {
+                if (stats[i].xHandle != idle) continue;
+                uint64_t us = stats[i].ulRunTimeCounter;
+                if (previous && us >= previousIdle[core]) {
+                    busy[core] = std::clamp(1000 - int((us - previousIdle[core]) * 1000 / (now - previous)), 0, 1000);
+                }
+                previousIdle[core] = us;
+                break;
+            }
+        }
+        previous = count ? now : 0;
+#endif
+        ESP_LOGI(tag, "radio ch=%d rssi=%d cpu0=%d cpu1=%d tasks=%u int_free=%u int_total=%u ext_free=%u ext_total=%u",
+                 joined ? int(ap.primary) : 0, joined ? int(ap.rssi) : -127,
+                 busy[0], busy[1], count,
+                 unsigned(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
+                 unsigned(heap_caps_get_total_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
+                 unsigned(heap_caps_get_free_size(MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)),
+                 unsigned(heap_caps_get_total_size(MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)));
+    }
+}
+
 /** 仅在整套配置校验成功后初始化网络，凭据只交给内存中的 Wi-Fi 配置。 */
 void startNetwork() {
     const auto &device = deviceConfig();
@@ -145,11 +188,15 @@ void startNetwork() {
     ESP_ERROR_CHECK(esp_event_handler_register(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, onLink, nullptr));
     ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, onLink, nullptr));
     wifi_config_t station{};
+    // 同名接入点可能跨信道，扫描完成后再按信号强度选择。
+    station.sta.scan_method = WIFI_ALL_CHANNEL_SCAN;
+    station.sta.sort_method = WIFI_CONNECT_AP_BY_SIGNAL;
     std::memcpy(station.sta.ssid, device.ssid, std::strlen(device.ssid));
     std::memcpy(station.sta.password, device.password, std::strlen(device.password));
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
     ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &station));
     ESP_ERROR_CHECK(esp_wifi_start());
+    ESP_ERROR_CHECK(xTaskCreate(monitorRadio, "rf-monitor", 4096, nullptr, 1, nullptr) == pdPASS ? ESP_OK : ESP_ERR_NO_MEM);
     ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_NONE));
     if (std::strncmp(device.serverUrl, "https://", 8) == 0) {
         esp_sntp_config_t clock = ESP_NETIF_SNTP_DEFAULT_CONFIG("pool.ntp.org");
