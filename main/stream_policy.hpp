@@ -32,6 +32,15 @@ struct Queue {
     bool ended() const { return complete() && !size(); }
     int64_t offset() const { return int64_t(received) * packetBytes; }
 
+    int threshold() const { return underruns ? recovery : startup; }
+
+    /** 每次请求独立计数。低水位时全速补包，水位充足后每 6 包让出一次 CPU。 */
+    bool shouldYield(int &burst) const {
+        if (size() < threshold() || ++burst < 6) return false;
+        burst = 0;
+        return true;
+    }
+
     /** 只有收到整包才推进断点，已播位置不影响下载偏移。 */
     bool push(uint8_t *storage, const uint8_t *packet) {
         if (size() >= capacity || received >= total) return false;
@@ -45,7 +54,7 @@ struct Queue {
         if (!size()) {
             if (playing && !complete()) ++underruns;
             playing = false;
-        } else if (complete() || size() >= (underruns ? recovery : startup)) {
+        } else if (complete() || size() >= threshold()) {
             playing = true;
         }
         return playing;

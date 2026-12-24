@@ -56,6 +56,7 @@ esp_err_t onHeader(esp_http_client_event_t *event) {
 Result receive(esp_http_client_handle_t client, const Session &request, int total) {
     alignas(4) uint8_t packet[packetBytes];
     int filled = 0;
+    int burst = 0;
     for (;;) {
         bool full;
         {
@@ -74,14 +75,17 @@ Result receive(esp_http_client_handle_t client, const Session &request, int tota
         if (count <= 0) return {"read", true};
         filled += count;
         if (filled < packetBytes) continue;
-        bool first;
+        bool first, yieldCpu;
         {
             std::lock_guard lock(guard);
             if (!session.current(request.epoch)) return {};
             first = !session.queue.received;
             if (!session.queue.push(storage, packet)) return {"queue"};
             session.error = {};
+            yieldCpu = session.queue.shouldYield(burst);
         }
+        // 在锁外让出一帧的时间，避免高速预取挤占采集和空闲任务。
+        if (yieldCpu) vTaskDelay(pdMS_TO_TICKS(packetMs));
         if (first) {
             ESP_LOGI(tag, "gen=%u first_packet_ms=%lld", request.generation,
                      (long long)((esp_timer_get_time() - request.selectedUs) / 1000));

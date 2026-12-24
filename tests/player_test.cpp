@@ -62,6 +62,38 @@ void testWatermarks() {
     CHECK(q.ready() && !q.ended());
 }
 
+/** 模拟一次预取、低水位补包和耗尽后的再缓冲。让出 CPU 不得影响断点。 */
+void testPrefetchPacing() {
+    Queue q;
+    q.total = capacity;
+    int burst = 0;
+    for (int i = 1; i <= 111; ++i) {
+        q.received = i;
+        CHECK(q.shouldYield(burst) == (i == 105 || i == 111));
+        CHECK(q.offset() == i * packetBytes);
+    }
+    CHECK(q.ready());
+    q.played = q.received;
+    CHECK(!q.ready() && q.underruns == 1);
+    for (int i = 1; i <= 255; ++i) {
+        ++q.received;
+        CHECK(q.shouldYield(burst) == (i == 255));
+        CHECK(q.ready() == (i >= 250));
+    }
+
+    // 播放消耗后跌回水位以下，只有再次达标的包参与计数。
+    ++q.received;
+    CHECK(!q.shouldYield(burst));
+    q.played += 10;
+    CHECK(q.size() == 246 && burst == 1);
+    for (int i = 247; i < 254; ++i) {
+        ++q.received;
+        CHECK(!q.shouldYield(burst));
+    }
+    ++q.received;
+    CHECK(q.size() == 254 && q.shouldYield(burst));
+}
+
 /** 使用包序号作为标记，验证满队列背压、多轮回绕和暂停时的断点。 */
 void testQueue() {
     std::array<uint8_t, capacity * packetBytes> bytes;
@@ -145,6 +177,7 @@ void testResponse() {
 int main() {
     testOffline();
     testWatermarks();
+    testPrefetchPacing();
     testQueue();
     testSelection();
     testResponse();

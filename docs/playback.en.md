@@ -10,6 +10,21 @@ The output task follows the DMA write clock. Each packet yields 480 mono PCM16 s
 
 Selecting or replaying a track resets the queue, decoder history and counters. Control calls do not wait for the network. The network task checks a local sequence number before accepting data from a pending request. Audio already submitted to DMA can still play. A pending network operation can delay the next request until it returns. The configured timeout per operation is 2500 ms.
 
+### Prefetch and network diagnostics
+
+Each request counts packets that leave at least 2 seconds queued, or 5 seconds after an underrun. Every 6 qualifying packets (120 ms of audio), the producer releases the queue lock and yields for 20 ms. This gives capture and idle tasks time to run. Low-buffer refills run without the extra delay. Queue capacity and retry backoff stay the same.
+
+The station scans all channels and ranks matching 2.4 GHz access points by signal strength. This may extend initial association. With networking enabled, the serial console reports `radio` approximately every 5 seconds.
+
+| Fields | Interpretation |
+| --- | --- |
+| `ch` / `rssi` | Channel and signal level in dBm. Values are 0 and −127 when unassociated |
+| `cpu0` / `cpu1` | Busy time estimated from idle tasks in parts per thousand. 800 means 80%. −1 means no valid sample |
+| `tasks` | Number of tasks sampled. Zero means no task snapshot was available |
+| `int_free` / `int_total` and `ext_free` / `ext_total` | Available and total bytes in internal heap and PSRAM |
+
+Correlate disconnect reasons and buffer levels with changes in [capture counters](acoustics.en.md). Start with silent media and volume zero. Check initial fill, midstream retries and recovery after draining the buffer. Share only aggregated [results](progress.en.md).
+
 ## Media endpoint
 
 The device sends `GET /api/media/{id}` to the configured server. The identifier is a 64-character lowercase hexadecimal SHA-256 digest. Requests use Bearer authentication. HTTPS verifies the server against the built-in certificate bundle. Redirects are rejected. Use HTTPS to protect the device key.
