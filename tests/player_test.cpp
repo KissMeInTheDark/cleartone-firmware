@@ -141,6 +141,32 @@ void testSelection() {
     CHECK(!s.failed() && !s.id[0]);
 }
 
+/** 暂停到达时，上一帧可能还在写入 I²S。首次报告已暂停后，进度不得再变化。 */
+void testPauseDuringWrite() {
+    Session s;
+    const std::string id(64, 'a');
+    s.select(id.c_str(), 4, 0);
+    s.queue.total = 4000;
+    s.queue.received = 657;
+    s.queue.played = 152;
+    const auto epoch = s.epoch;
+    CHECK(s.queue.ready() && s.beginWrite(epoch, false));
+    CHECK(std::strcmp(s.state(true), "playing") == 0);
+    s.finishWrite(epoch, true);
+    CHECK(std::strcmp(s.state(true), "paused") == 0 && s.queue.played == 153);
+    CHECK(!s.beginWrite(epoch, true) && s.queue.played == 153);
+
+    // 同曲重播后，原先尚在写入的帧不能影响新一轮。
+    CHECK(s.beginWrite(epoch, false));
+    s.select(id.c_str(), 5, 1);
+    s.finishWrite(epoch, true);
+    CHECK(std::strcmp(s.state(true), "paused") == 0 && s.queue.played == 0);
+    s.queue.total = s.queue.received = 2;
+    CHECK(s.queue.ready() && s.beginWrite(s.epoch, false));
+    s.finishWrite(s.epoch, false);
+    CHECK(std::strcmp(s.state(true), "error") == 0 && s.queue.played == 0);
+}
+
 /** 只接受当前实体的完整剩余区间，失败响应不得改变总包数。 */
 void testResponse() {
     const std::string id(64, 'a');
@@ -180,6 +206,7 @@ int main() {
     testPrefetchPacing();
     testQueue();
     testSelection();
+    testPauseDuringWrite();
     testResponse();
     std::puts("Player policy OK: watermarks, queue wrap, selection, resume, HTTP errors");
 }

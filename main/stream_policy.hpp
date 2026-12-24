@@ -81,6 +81,7 @@ struct Session {
     Queue queue;
     int retries = 0;
     Result error;
+    bool writing = false;
 
     /** 用本地序号隔离重播及远端代次重复，不依赖服务端计数连续。 */
     void select(const char *track, unsigned nextGeneration, int64_t nowUs) {
@@ -102,6 +103,34 @@ struct Session {
         select(nullptr, 0, nowUs);
         queue.total = capacity;
         while (queue.push(storage, silence)) {}
+    }
+
+    /** 在释放队列锁前标记本次输出，暂停不能抢先确认尚未提交的最后一帧。 */
+    bool beginWrite(unsigned ticket, bool paused) {
+        if (paused || !current(ticket)) return false;
+        writing = true;
+        return true;
+    }
+
+    /** 只结算本轮的写入。返回值表示首次成功提交，供起播计时使用。 */
+    bool finishWrite(unsigned ticket, bool ok) {
+        if (ticket != epoch || !writing) return false;
+        writing = false;
+        if (failed()) return false;
+        if (!ok) {
+            error = {"speaker"};
+            return false;
+        }
+        return queue.played++ == 0;
+    }
+
+    /** 暂停请求立即阻止下一帧，已开始的写入结束后才上报稳定的暂停位置。 */
+    const char *state(bool paused) const {
+        if (failed()) return "error";
+        if (!active()) return "idle";
+        if (queue.ended()) return "ended";
+        if (paused && !writing) return "paused";
+        return queue.playing ? "playing" : "buffering";
     }
 
     bool active() const { return id[0] || queue.total; }

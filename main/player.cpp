@@ -220,11 +220,11 @@ void renderTask(void *) {
             if (session.current(epoch)) session.error = {"decoder_reset"};
             play = false;
         }
-        if (play && !decoded) {
-            decoded = decode(packet, pcm);
+        if (play) {
+            if (!decoded) decoded = decode(packet, pcm);
             std::lock_guard lock(guard);
             if (session.current(epoch) && !decoded) session.error = {"decode"};
-            play = session.current(epoch) && !paused;
+            play = session.beginWrite(epoch, paused);
         }
         // 自检也实际解码每一帧，但始终向 DMA 送零，禁止解码器异常产生有声数据。
         const bool ok = writeSpeaker(play && !diagnostic ? pcm : silence, samples);
@@ -233,14 +233,10 @@ void renderTask(void *) {
             unsigned generation = 0;
             {
                 std::lock_guard lock(guard);
-                if (session.current(epoch)) {
-                    if (ok) {
-                        // 首次提交给 I²S 与实际声压出现之间仍有 DMA 和模拟链路延迟。
-                        if (session.queue.played++ == 0) {
-                            firstUs = esp_timer_get_time() - session.selectedUs;
-                            generation = session.generation;
-                        }
-                    } else session.error = {"speaker"};
+                if (session.finishWrite(epoch, ok)) {
+                    // 首次提交给 I²S 与实际声压出现之间仍有 DMA 和模拟链路延迟。
+                    firstUs = esp_timer_get_time() - session.selectedUs;
+                    generation = session.generation;
                 }
             }
             if (firstUs >= 0) ESP_LOGI(tag, "gen=%u first_write_ms=%lld", generation,
@@ -285,9 +281,7 @@ void setPaused(bool value) {
 Playback playback() {
     std::lock_guard lock(guard);
     const auto &q = session.queue;
-    const char *state = initError || session.failed() ? "error" :
-                        !session.active() ? "idle" : q.ended() ? "ended" :
-                        paused ? "paused" : q.playing ? "playing" : "buffering";
+    const char *state = initError ? "error" : session.state(paused);
     const char *error = initError ? initError : session.error.reason;
     return {state, error ? error : "none", q.size() * packetMs, q.played * packetMs,
             session.retries, q.underruns};
