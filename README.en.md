@@ -4,13 +4,15 @@
 
 An experimental, screen-free network speaker for long-form listening. Its companion repository is `cleartone-server` under the same GitHub account. Phase 1 targets the **Waveshare ESP32-S3-AUDIO-Board v1.1 N16R8**. On-device acoustic acceptance is pending.
 
-**v0.3.0** ranks matching Wi-Fi access points by signal strength, splits dual-mic capture and front-end processing across the two cores, and paces prefetch when enough audio is buffered. Candidate H played eight hours of silence on the target board without a DMA loss or playback underrun. All 40 separate media interruptions resumed at the correct packet boundary. See [measurements and remaining tests](docs/progress.en.md).
+**v0.4.0** pairs with **ClearTone Server v0.4.0** to deliver track, playback and volume changes as soon as they occur during a pending request. Upgrading just one side preserves polling. The firmware also fixes a one-frame advance after pause acknowledgment. The 60-second buffer, paced prefetch and split-core microphone processing remain unchanged.
+
+Across 50 selections per build on one board, the median time from sending a command to receiving the first I²S write log on the host fell from 648.5 ms with v0.3.0 to 360 ms with the corrected candidate. The tracks were silent. Audible onset still needs measurement. See [candidate results and earlier benchmarks](docs/progress.en.md).
 
 ## Get the USB kit
 
-1. On this repository's home page, open **Releases** on the right. Choose the release marked **Latest**. Under **Assets**, download **`cleartone-esp32s3.zip`** and its checksum file `SHA256SUMS`. Public releases require no sign-in. Skip GitHub's automatic `Source code` archives.
+1. On this repository's home page, open **Releases** on the right. Choose **v0.4.0**. Under **Assets**, download **`cleartone-esp32s3.zip`** and its checksum file `SHA256SUMS`. Public releases require no sign-in. Skip GitHub's automatic `Source code` archives.
 2. [Verify the ZIP](docs/build.en.md) and extract it. The kit contains no network credentials. In the server deployment directory, run `docker compose exec server cleartone keys`. Copy only the value of `CT_DEVICE_KEY` into `device_key` in your local `device.ini`. Fill in the Wi-Fi settings and server address.
-3. Back up the board. Open `flash.html` in desktop Chrome or Edge and follow the [USB guide](docs/flash.en.md) to select the included `merged.bin`, your edited `device.ini` and the correct serial port. Use settings-only mode for later network changes.
+3. Back up the board. Open `flash.html` in desktop Chrome or Edge and follow the [USB guide](docs/flash.en.md) to choose **full installation**. Select the included `merged.bin`, your edited `device.ini` and the correct serial port. A full installation may overwrite existing partitions and NVS. Use settings-only mode for later network changes.
 
 Without valid network settings, the device runs a 60-second silent check once per boot, with the amplifier off. A playback target is required before audio is enabled.
 

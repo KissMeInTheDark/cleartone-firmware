@@ -45,11 +45,11 @@ With ESP-IDF 6.1.1, ESP32-S3 tools, Node.js 22 and npm already installed, activa
 
 ## Publish a release as a maintainer
 
-Enable Actions in your own repository and check your permission to push tags. For example, to release `0.3.0`, put the single line `0.3.0` in the root `VERSION` file, without a leading `v`. Commit and push the changes. Check the current commit and the repository that `origin` points to, then create and push the matching `vX.Y.Z` tag on that commit.
+Enable Actions in your own repository and check your permission to push tags. For example, to release `0.4.0`, put the single line `0.4.0` in the root `VERSION` file, without a leading `v`. Commit and push the changes. Check the current commit and the repository that `origin` points to, then create and push the matching `vX.Y.Z` tag on that commit.
 
 ~~~sh
-git tag v0.3.0
-git push origin refs/tags/v0.3.0
+git tag v0.4.0
+git push origin refs/tags/v0.4.0
 ~~~
 
 Pushing the matching version tag triggers automatic publication. After tests, build and verification pass, check **Releases → Assets** for both `cleartone-esp32s3.zip` and `SHA256SUMS`. Ordinary branch pushes produce Actions artifacts only. Never move or reuse an existing tag. For a fix, increment the version and create a new tag.

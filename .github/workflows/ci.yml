@@ -114,7 +114,7 @@ jobs:
             cleartone-esp32s3.zip SHA256SUMS <<'NOTES'
           ## 简体中文
 
-          固件按信号选择同名接入点，分核处理双麦输入，缓存充足后分批预取。见[本版本实测记录与验收范围](${{ github.server_url }}/${{ github.repository }}/blob/${{ github.sha }}/docs/progress.md)。
+          配合 ClearTone Server v0.4.0，固件通过原控制连接等待新指令。修复暂停回执后进度再走一帧的问题，保留 60 秒缓存与双麦分核采集。两组各 50 次静音点播，候选版从发出指令至电脑读到首次写入日志的中位数由 648.5 ms 降至 360 ms。实际出声时间待测。见[本版本实测记录与验收范围](${{ github.server_url }}/${{ github.repository }}/blob/${{ github.sha }}/docs/progress.md)。
 
           仅适用于 Waveshare ESP32-S3-AUDIO-Board v1.1 N16R8。请先备份原有数据。完整刷写可能覆盖分区表和 NVS。启用 Flash 加密或安全启动的设备请勿使用。
 
@@ -124,7 +124,7 @@ jobs:
 
           ## English
 
-          The firmware ranks matching access points by signal strength, splits microphone capture and processing across cores, and paces prefetch after filling the startup buffer. See [measurements and test scope](${{ github.server_url }}/${{ github.repository }}/blob/${{ github.sha }}/docs/progress.en.md).
+          Pair with ClearTone Server v0.4.0 for prompt control delivery. The pause acknowledgement now accounts for the last frame in flight. The 60-second buffer and dual-mic scheduling are unchanged. Across 50 silent starts per build, median command-to-first-write log time fell from 648.5 ms to 360 ms on the candidate. Acoustic onset remains unmeasured. See [measurements and test scope](${{ github.server_url }}/${{ github.repository }}/blob/${{ github.sha }}/docs/progress.en.md).
 
           For Waveshare ESP32-S3-AUDIO-Board v1.1 N16R8 only. Back up your data first. A full installation can overwrite the partition table and NVS. Do not use this kit with flash encryption or secure boot.
 

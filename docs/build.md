@@ -67,11 +67,11 @@ python tools/bundle.py
 
 ## 维护者发布新版本
 
-在自己的仓库启用 Actions，并确认有权推送标签。例如，发布 `0.3.0` 时，将仓库根目录的 `VERSION` 写成单行 `0.3.0`，不加 `v`。提交并推送该版本的改动，核对当前提交和 `origin` 指向的仓库，再为这个提交创建并推送同版本的 `vX.Y.Z` 标签。
+在自己的仓库启用 Actions，并确认有权推送标签。例如，发布 `0.4.0` 时，将仓库根目录的 `VERSION` 写成单行 `0.4.0`，不加 `v`。提交并推送该版本的改动，核对当前提交和 `origin` 指向的仓库，再为这个提交创建并推送同版本的 `vX.Y.Z` 标签。
 
 ~~~sh
-git tag v0.3.0
-git push origin refs/tags/v0.3.0
+git tag v0.4.0
+git push origin refs/tags/v0.4.0
 ~~~
 
 推送匹配的版本标签会触发自动发布。测试、构建和校验通过后，在 **Releases → Assets** 确认 `cleartone-esp32s3.zip` 和 `SHA256SUMS` 都已就绪。普通分支推送只生成 Actions 构建包。已用过的标签不得移动或复用，修复后请递增版本号并创建新标签。
