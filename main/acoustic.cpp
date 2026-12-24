@@ -10,6 +10,9 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "sdkconfig.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
+#include "freertos/task.h"
 
 namespace ct {
 namespace {
@@ -77,13 +80,33 @@ void measure(const int16_t *raw, int frames) {
     portEXIT_CRITICAL(&guard);
 }
 
+// 两个工作块在采集和 AFE 间交替交接。没有空块时阻塞，硬件溢出仍由 RX 计数。
+QueueHandle_t freeInput, readyInput;
+
+/** 把计算较重的 AFE 工作留在核心 0，处理结束后再归还该块。 */
+void feedTask(void *) {
+    int16_t *input;
+    for (;;) {
+        if (xQueueReceive(readyInput, &input, portMAX_DELAY) != pdTRUE) continue;
+        const auto begin = esp_timer_get_time();
+        const int fed = afe->feed(engine, input);
+        const unsigned elapsed = unsigned(esp_timer_get_time() - begin);
+        portENTER_CRITICAL(&guard);
+        if (fed > 0) ++meter.blocks;
+        else ++meter.discarded;
+        meter.feedUs = std::max(meter.feedUs, elapsed);
+        portEXIT_CRITICAL(&guard);
+        if (fed <= 0) ESP_LOGE(tag, "AFE feed failed: %d", fed);
+        xQueueSend(freeInput, &input, portMAX_DELAY);
+    }
+}
+
 /** 每次读取和重采样一个 AFE 输入块，参考与话筒保持完全相同的滤波延迟。 */
 void captureTask(void *) {
     const int samples = afe->get_feed_chunksize(engine);
     const int frames = samples / 2 * 3;
     auto *raw = static_cast<int16_t *>(heap_caps_malloc(frames * 4 * sizeof(int16_t), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
-    auto *input = static_cast<int16_t *>(heap_caps_malloc(samples * channels * sizeof(int16_t), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
-    ESP_ERROR_CHECK(raw && input ? ESP_OK : ESP_ERR_NO_MEM);
+    ESP_ERROR_CHECK(raw ? ESP_OK : ESP_ERR_NO_MEM);
     Resample24To16 filters[channels]{};
     beginCapture();
     while (true) {
@@ -99,6 +122,9 @@ void captureTask(void *) {
             continue;
         }
         const auto read = esp_timer_get_time();
+        int16_t *input;
+        ESP_ERROR_CHECK(xQueueReceive(freeInput, &input, portMAX_DELAY) == pdTRUE ? ESP_OK : ESP_FAIL);
+        const auto filtering = esp_timer_get_time();
         measure(raw, frames);
         for (int i = 0; i < samples; i += 2) {
             for (int c = 0; c < channels; ++c) {
@@ -108,15 +134,11 @@ void captureTask(void *) {
             }
         }
         const auto filtered = esp_timer_get_time();
-        int fed = afe->feed(engine, input);
-        const auto end = esp_timer_get_time();
         portENTER_CRITICAL(&guard);
-        ++meter.blocks;
         meter.readUs = std::max(meter.readUs, unsigned(read - start));
-        meter.filterUs = std::max(meter.filterUs, unsigned(filtered - read));
-        meter.feedUs = std::max(meter.feedUs, unsigned(end - filtered));
+        meter.filterUs = std::max(meter.filterUs, unsigned(filtered - filtering));
         portEXIT_CRITICAL(&guard);
-        if (fed <= 0) ESP_LOGE(tag, "AFE feed failed: %d", fed);
+        ESP_ERROR_CHECK(xQueueSend(readyInput, &input, portMAX_DELAY) == pdTRUE ? ESP_OK : ESP_FAIL);
     }
 }
 
@@ -194,6 +216,15 @@ void startAcoustic(void (*onWake)()) {
     snapshot = static_cast<Snapshot *>(heap_caps_calloc(1, sizeof(Snapshot), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
     ESP_ERROR_CHECK(snapshot ? ESP_OK : ESP_ERR_NO_MEM);
     ESP_ERROR_CHECK(xTaskCreatePinnedToCore(detectTask, "wake", 8192, nullptr, 6, nullptr, 1) == pdPASS ? ESP_OK : ESP_ERR_NO_MEM);
-    ESP_ERROR_CHECK(xTaskCreatePinnedToCore(captureTask, "capture", 6144, nullptr, 9, nullptr, 0) == pdPASS ? ESP_OK : ESP_ERR_NO_MEM);
+    constexpr int slots = 2;
+    freeInput = xQueueCreate(slots, sizeof(int16_t *));
+    readyInput = xQueueCreate(slots, sizeof(int16_t *));
+    ESP_ERROR_CHECK(freeInput && readyInput ? ESP_OK : ESP_ERR_NO_MEM);
+    for (int i = 0; i < slots; ++i) {
+        auto *input = static_cast<int16_t *>(heap_caps_malloc(samples * channels * sizeof(int16_t), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+        ESP_ERROR_CHECK(input && xQueueSend(freeInput, &input, 0) == pdTRUE ? ESP_OK : ESP_ERR_NO_MEM);
+    }
+    ESP_ERROR_CHECK(xTaskCreatePinnedToCore(feedTask, "afe-feed", 6144, nullptr, 19, nullptr, 0) == pdPASS ? ESP_OK : ESP_ERR_NO_MEM);
+    ESP_ERROR_CHECK(xTaskCreatePinnedToCore(captureTask, "capture", 4096, nullptr, 9, nullptr, 1) == pdPASS ? ESP_OK : ESP_ERR_NO_MEM);
 }
 } // namespace ct

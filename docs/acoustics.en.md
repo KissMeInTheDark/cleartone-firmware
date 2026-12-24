@@ -30,14 +30,16 @@ The test checks both full-scale DC endpoints and samples 100–6000 Hz and 8000�
 
 [ESP-SR AFE](https://docs.espressif.com/projects/esp-sr/en/latest/audio_front_end/README.html) runs `AFE_TYPE_FD` with `AFE_MODE_LOW_COST` with hardware-reference AEC and Jarvis WakeNet. Dual-mic mode interleaves `MMR`, enables array processing and triggers only on `WAKENET_CHANNEL_VERIFIED` (−1). Single-mic comparison uses `MR` and triggers only on `WAKENET_DETECTED` (1). VAD and preliminary dual-mic detections cannot pause playback.
 
+In dual-mic mode each input batch spans 64 ms. Core 1 captures, meters and resamples audio while core 0 calls `afe->feed`. Two preallocated internal buffers move between free and ready queues. A buffer returns to the capture task only after the front end finishes with it. Wake detection stays on core 1.
+
 A rolling buffer in PSRAM keeps 600 ms of mono PCM16 from AFE. Confirmation captures the last 9600 samples through the current frame and then collects another 64000 samples. Missing startup history is zero-padded. Each new confirmation restarts collection and replaces the previous clip. After `Local snapshot ready`, inspect the 73600 samples in `snapshot->pcm` with a local debugger. Audio stays in volatile memory. The firmware never saves, uploads or logs the clip.
 
 ## Silent check and resource diagnostics
 
 Without valid network settings, each boot runs a 60-second offline check. The real queue and decoder process 3,000 silent Opus packets, with I²S forced to zero and the amplifier off. Expect `state=ended`, `position_ms=60000`, `gaps=0` and `output=0` after about one minute. Capture continues. This cannot verify Wi-Fi, streaming, audible output, echo rejection or wake accuracy.
 
-- `rx_blocks` counts processed capture batches. `discarded` counts discarded batches and `dma_lost` counts dropped RX buffers. Check the change since your last sample.
-- `max_us(read/filter/feed)` reports separate peak times since boot in microseconds for input, level measurement and filtering, and AFE feed. Input includes waiting for samples. The three peaks need not coincide. The standard 1,024-sample dual-mic batch spans 64 ms at 16 kHz. Sixteen DMA descriptors at 5 ms give 80 ms of nominal coverage.
+- `rx_blocks` counts batches accepted by the AFE. `discarded` includes failed reads and rejected AFE batches and `dma_lost` counts dropped RX buffers. Check the change since your last sample.
+- `max_us(read/filter/feed)` reports separate peak times since boot in microseconds for input, level measurement and filtering, and AFE feed. Input includes waiting for samples. Filter timing excludes waiting for a free buffer. The tasks can overlap, so adding the three peaks would overstate latency. The standard 1,024-sample dual-mic batch spans 64 ms at 16 kHz. Sixteen DMA descriptors at 5 ms give 80 ms of nominal coverage.
 - `heap_min` includes external memory. `internal_min` is the internal byte-addressable heap low-water mark and `internal_largest` the current largest contiguous free block there. Check them again with Wi-Fi and TLS active.
 
 ## Hardware checks

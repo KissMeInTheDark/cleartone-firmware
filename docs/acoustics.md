@@ -30,14 +30,16 @@ c++ -std=c++17 -O2 -Wall -Wextra -Werror tests/resample_test.cpp -o resample_tes
 
 [ESP-SR AFE](https://docs.espressif.com/projects/esp-sr/en/latest/audio_front_end/README.html) 使用 `AFE_TYPE_FD` 和 `AFE_MODE_LOW_COST` 低开销全双工模式、硬件回采 AEC 和 Jarvis WakeNet。双麦按 `MMR` 交织，开启阵列处理，仅 `WAKENET_CHANNEL_VERIFIED`（−1）触发回调。单麦对照按 `MR` 输入，仅 `WAKENET_DETECTED`（1）触发。VAD 和双麦候选不触发暂停。
 
+双麦默认每 64 ms 产生一批输入。核心 1 上的采集任务负责读入、测量和重采样，核心 0 上的送入任务调用 `afe->feed`。两个预分配的片内缓冲块通过空闲和就绪队列交接。前端处理完才归还对应块，采集任务可同时准备下一批。唤醒检测继续在核心 1 运行。
+
 AFE 单声道 PCM16 在 PSRAM 中滚动保留 600 ms。唤醒确认时取截至当前帧的 9600 个样本，再收集 64000 个样本。启动不足 600 ms 时前端补零。下次确认会重启采集并覆盖上一段。看到 `Local snapshot ready` 后，可在本地调试器中查看 `snapshot->pcm` 的 73600 个样本。片段只保留在易失内存，不写文件、不上传、不输出到日志。
 
 ## 静音检查与资源诊断
 
 没有有效网络设置时，每次启动执行一次 60 秒离线检查。3000 个静音 Opus 包复用播放队列，实际执行解码并向 I²S 写零，功放保持关闭。约一分钟后应出现 `state=ended`、`position_ms=60000`、`gaps=0`、`output=0`，采集继续。此时没有测试 Wi-Fi、远端预取、实际出声、回声抑制效果或唤醒率。
 
-- 正常情况下 `rx_blocks` 随时间增加。`discarded` 统计被丢弃的整批输入，`dma_lost` 统计底层接收队列丢失的缓冲块。二者都是启动以来的累计值，检查计数增量。
-- `max_us(read/filter/feed)` 为启动以来读入、测量与重采样、送入声学前端三段各自最大耗时，单位微秒。读入包含等待采样，三个最大值不一定发生在同一批。默认双麦每批 1024 个 16 kHz 样本，覆盖 64 ms。DMA 每个描述符 5 ms，16 个描述符名义覆盖 80 ms。
+- `rx_blocks` 只统计成功送入 AFE 的批次。`discarded` 包括采集丢弃和 AFE 送入失败的整批输入，`dma_lost` 统计底层接收队列丢失的缓冲块。二者都是启动以来的累计值，检查计数增量。
+- `max_us(read/filter/feed)` 为启动以来读入、测量与重采样、送入声学前端三段各自最大耗时，单位微秒。读入包含等待采样，滤波计时不含等待空闲缓冲块的时间。不同任务可以并行，三个最大值不能相加估算延迟。默认双麦每批 1024 个 16 kHz 样本，覆盖 64 ms。DMA 每个描述符 5 ms，16 个描述符名义覆盖 80 ms。
 - `heap_min` 包含外部内存。`internal_min` 是片内可按字节访问的内存低水位，`internal_largest` 是当前最大连续片内空闲块。实际联网时需观察 Wi-Fi 与 TLS 启用后的余量。
 
 ## 现场检查
